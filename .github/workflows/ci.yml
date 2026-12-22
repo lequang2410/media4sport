@@ -1,0 +1,43 @@
+name: Media4Sport CI
+
+on:
+  push:
+    branches: ["main", "develop"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  sql-migrations-check:
+    name: Validate SQL Migrations
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify migration files exist and are non-empty
+        run: |
+          test -s database/migrations/0001_initial_schema.sql
+          grep -q "CREATE EXTENSION IF NOT EXISTS vector;" database/migrations/0001_initial_schema.sql
+          grep -q "USING hnsw" database/migrations/0001_initial_schema.sql
+
+  web-ci:
+    name: Next.js Typecheck, Lint & Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        run: npm install
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint
+      - name: Build
+        env:
+          NEXT_PUBLIC_APP_URL: "https://media4sport.com"
+        run: npm run build

@@ -1,0 +1,26 @@
+[
+  {
+    "filename": "hyrox_normal_001.jpg",
+    "condition": "normal",
+    "bibs": ["1042"],
+    "face_count": 1
+  },
+  {
+    "filename": "run_backlight_002.jpg",
+    "condition": "backlight",
+    "bibs": ["2088", "2091"],
+    "face_count": 2
+  },
+  {
+    "filename": "trail_rain_blur_003.jpg",
+    "condition": "rain_motion_blur",
+    "bibs": ["512"],
+    "face_count": 1
+  },
+  {
+    "filename": "pickleball_nobib_004.jpg",
+    "condition": "pickleball_no_bib",
+    "bibs": [],
+    "face_count": 2
+  }
+]

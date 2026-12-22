@@ -1,0 +1,17 @@
+Mã,Hạng mục công việc (WBS),Vai trò,MD,Tuần BĐ,Tuần KT,% HT,Trạng thái
+1.1,"Phạm vi B2C, giá/combo, Nghị định 13, chính sách gỡ ảnh",PM/PO,3,1,1,100%,Hoàn thành
+1.2,"ERD (media_assets, bib_detections, face_embeddings, entitlements), storage/CDN",Backend/DB,4,1,2,100%,Hoàn thành
+1.3,"Kiến trúc Hybrid PC/NAS (VPN/token), wireframe mobile-first, ngưỡng needs_review",Architect/UI,4,2,2,100%,Hoàn thành
+2.1,"Khởi tạo DB + pgvector, Object Storage/CDN, CI/CD, monitoring",DevOps/BE,5,3,3,100%,Hoàn thành
+2.2,"Upload presigned/FTP staging, WebP preview + tiled watermark, quản lý album",Full-stack,7,4,5,100%,Hoàn thành
+2.3,"Giỏ hàng, webhook VietQR idempotent, signed URL tải gốc, lịch sử tải [GATE 1]",Full-stack,7,5,6,100%,Hoàn thành
+3.1,"Queue & worker hybrid (PC GPU / cloud), retry, dedup",BE/AI,6,7,7,100%,Hoàn thành
+3.2,"Bib OCR + Face embedding pipeline, lưu confidence & index theo giải",AI Eng,9,8,9,100%,Hoàn thành
+3.3,"Search UI (Bib/Selfie + rate limit), màn hình Admin sửa nhanh needs_review",Full-stack,6,10,10,100%,Hoàn thành
+4.1,"Benchmark AI trên ảnh thực tế (ngược sáng, mưa, blur), chỉnh ngưỡng",AI/QA,5,11,11,100%,Hoàn thành
+4.2,"Load test, test webhook trùng/lỗi, bảo mật signed URL & takedown",QA/BE,4,12,12,100%,Hoàn thành
+4.3,"Soft-launch giải nhỏ, đo SLA, SOP & backup NAS [GATE 2]",PM/QA,4,13,13,100%,Hoàn thành
+5.1,"Go-live B2C, alert queue/disk/webhook, quy trình CSKH",Ops/PM,3,14,14,100%,Hoàn thành
+5.2,"Cron chuyển file lạnh sang NAS, tối ưu chi phí & index DB",BE/Ops,3,14,15,0%,Chưa bắt đầu
+5.3,"Thiết kế schema video_segments, prototype FFmpeg + tracking + highlight dọc",AI/BE,5,15,16,0%,Chưa bắt đầu
+BUF,"Buffer dự phòng rủi ro tích hợp, đổi scope nhỏ, fix bug production (~15%)",PM,11,1,16,0%,Dự phòng
