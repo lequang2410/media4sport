@@ -1,7 +1,7 @@
 # BẢNG THEO DÕI TIẾN ĐỘ DỰ ÁN — MEDIA4SPORT.COM (Baseline v1.5)
 
 *Đồng bộ cấu trúc quản trị dự án (`Kehoach_TrienKhai_Media4Sport_v1_5.md`). Ngày bắt đầu dự kiến: **21/12/2026 (Thứ Hai)**.*  
-*Cập nhật gần nhất: **22/12/2026** — Đã hoàn tất triển khai & kiểm thử kỹ thuật **WBS 5.2 → 5.9** (`CR-004`, `18.0 MD`) trên nhánh `feat/wbs-5-admin-workspace-ingest` (chờ Founder nghiệm thu để merge vào `main`). Tổng hoàn thành: `86.5 / 104.0 MD` (`83.2%`), còn lại `7.0 MD` Buffer dự phòng tự do.*
+*Cập nhật gần nhất: **22/12/2026** — Đã hoàn tất & merge vào `main` toàn bộ **WBS 5.2 → 5.9** (`CR-004`, `18.0 MD`). Tổng hoàn thành: `86.5 / 104.0 MD` (`83.2%`), còn lại `7.0 MD` Buffer dự phòng tự do.*
 
 ## 1. Tổng quan KPI Dự án (v1.5)
 | Chỉ số quản trị (KPI) | Giá trị | Ghi chú |
@@ -20,7 +20,7 @@
 | **GĐ 2: Hạ tầng & Web B2C (`2.1 → 2.3`)** | 19.0 | **100%** | Hoàn thành (`+CR-002` Paid/Free) |
 | **GĐ 3: AI Ảnh tĩnh & Kiểm duyệt (`3.1 → 3.3`)** | 21.0 | **100%** | Hoàn thành (CoreML + RapidOCR) |
 | **GĐ 4: QA/QC & Thử nghiệm (`4.1 → 4.3`)** | 13.0 | **100%** | Hoàn thành (`8.533` ảnh thực tế) |
-| **GĐ 5: Go-Live, Admin Workspace & Tải ảnh Đa nguồn (`5.1 → 5.9`)** | 21.0 | **100%** | Đã xong `5.1 → 5.9` trên nhánh `feat/wbs-5-admin-workspace-ingest` (chờ merge `main`) |
+| **GĐ 5: Go-Live, Admin Workspace & Tải ảnh Đa nguồn (`5.1 → 5.9`)** | 21.0 | **100%** | Hoàn thành toàn bộ `5.1 → 5.9` (đã merge vào `main`) |
 | **GĐ 6: Lưu trữ Lạnh, Upsell & Video (`6.1 → 6.3`)** | 8.0 *(+2.5)* | **0%** | Chờ triển khai sau GĐ 5 |
 | **Buffer dự phòng** | 11.0 | **13.6%** | Đã dùng `1.5 MD` (`CR-002`, `CR-003a`), cấp phát `2.5 MD` (`6.1`), còn **`7.0 MD`** |
 
@@ -40,14 +40,14 @@
 | **4.2** | Load test, test webhook trùng/lỗi, bảo mật signed URL & takedown | QA/BE | 4.0 | T12 | T12 | **100%** | Hoàn thành |
 | **4.3** | Soft-launch giải nhỏ, đo SLA, SOP & backup NAS **[GATE 2]** | PM/QA | 4.0 | T13 | T13 | **100%** | Hoàn thành |
 | **5.1** | Go-live B2C, alert queue/disk/webhook, quy trình CSKH | Ops/PM | 3.0 | T14 | T14 | **100%** | Hoàn thành |
-| **5.2** | Migration `0005` + Admin Dark Sidebar Shell & Xác thực Admin (`middleware.ts`) | Full-stack | 2.0 | T15 | T15 | **100%** | Hoàn thành (chờ merge `main`) |
-| **5.3** | **[1a, 1b]** Tab **Tổng quan** (KPI + ≤30 sự kiện gần đây) & Tab **Sự kiện & Album** | Full-stack | 2.0 | T15 | T15 | **100%** | Hoàn thành (chờ merge `main`) |
-| **5.4** | **[1c, 1d]** Tab **Đơn hàng** (lọc, tra cứu, CSKH) & Tab **Doanh thu** (tháng/sự kiện, CSV) | Full-stack | 2.5 | T15 | T15 | **100%** | Hoàn thành (chờ merge `main`) |
-| **5.5** | **[2a, 2b, 2e]** Chi tiết Album: **Tổng quan album**, **Chỉnh sửa** & **Kinh doanh** | Full-stack | 2.5 | T16 | T16 | **100%** | Hoàn thành (chờ merge `main`) |
-| **5.6** | **[2c, 2d]** Chi tiết Album: **Logo riêng** (6 vị trí + căn lề `px`, preview/download) & **Tên miền** | Full-stack | 2.0 | T16 | T16 | **100%** | Hoàn thành (chờ merge `main`) |
-| **5.7** | **[3a]** Admin Tải ảnh từ **Máy tính** (kéo-thả thư mục, dedup SHA-256, Presigned R2, Live Mode) | Full-stack | 2.0 | T16 | T16 | **100%** | Hoàn thành (chờ merge `main`) |
-| **5.8** | **[3b]** Đồng bộ ảnh từ **Google Drive** (link công khai / Service Account → `gdrive_sync.py`) | BE/AI | 2.5 | T17 | T17 | **100%** | Hoàn thành (chờ merge `main`) |
-| **5.9** | **[3c]** Tải ảnh qua **SFTP** (`FileZilla`/`Cyberduck`) + `atmoz/sftp` & `sftp_watcher.py` | BE/Ops | 2.5 | T17 | T17 | **100%** | Hoàn thành (chờ merge `main`) |
+| **5.2** | Migration `0005` + Admin Dark Sidebar Shell & Xác thực Admin (`middleware.ts`) | Full-stack | 2.0 | T15 | T15 | **100%** | Hoàn thành |
+| **5.3** | **[1a, 1b]** Tab **Tổng quan** (KPI + ≤30 sự kiện gần đây) & Tab **Sự kiện & Album** | Full-stack | 2.0 | T15 | T15 | **100%** | Hoàn thành |
+| **5.4** | **[1c, 1d]** Tab **Đơn hàng** (lọc, tra cứu, CSKH) & Tab **Doanh thu** (tháng/sự kiện, CSV) | Full-stack | 2.5 | T15 | T15 | **100%** | Hoàn thành |
+| **5.5** | **[2a, 2b, 2e]** Chi tiết Album: **Tổng quan album**, **Chỉnh sửa** & **Kinh doanh** | Full-stack | 2.5 | T16 | T16 | **100%** | Hoàn thành |
+| **5.6** | **[2c, 2d]** Chi tiết Album: **Logo riêng** (6 vị trí + căn lề `px`, preview/download) & **Tên miền** | Full-stack | 2.0 | T16 | T16 | **100%** | Hoàn thành |
+| **5.7** | **[3a]** Admin Tải ảnh từ **Máy tính** (kéo-thả thư mục, dedup SHA-256, Presigned R2, Live Mode) | Full-stack | 2.0 | T16 | T16 | **100%** | Hoàn thành |
+| **5.8** | **[3b]** Đồng bộ ảnh từ **Google Drive** (link công khai / Service Account → `gdrive_sync.py`) | BE/AI | 2.5 | T17 | T17 | **100%** | Hoàn thành |
+| **5.9** | **[3c]** Tải ảnh qua **SFTP** (`FileZilla`/`Cyberduck`) + `atmoz/sftp` & `sftp_watcher.py` | BE/Ops | 2.5 | T17 | T17 | **100%** | Hoàn thành |
 | **6.1** | `CR-003b` *(+2.5 MD Buffer)*: Khung Finisher (4:5, 9:16) & Finish Clip 9:16 từ ảnh tĩnh | Full-stack | *(2.5)* | T18 | T18 | 0% | Chờ sau GĐ 5 |
 | **6.2** | Cron chuyển file lạnh từ R2 sang NAS Cold Archive, tối ưu chi phí & index DB | BE/Ops | 3.0 | T18 | T18 | 0% | Chờ sau GĐ 5 |
 | **6.3** | Prototype AI Video thật (`video_segments`, FFmpeg 1–2 fps + tracking + highlight dọc 9:16) | AI/BE | 5.0 | T19 | T19 | 0% | Chờ sau GĐ 5 |
