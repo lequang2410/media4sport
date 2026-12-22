@@ -1,17 +1,26 @@
 Mã,Hạng mục công việc (WBS),Vai trò,MD,Tuần BĐ,Tuần KT,% HT,Trạng thái
-1.1,"Phạm vi B2C, giá/combo, Nghị định 13, chính sách gỡ ảnh",PM/PO,3,1,1,100%,Hoàn thành
-1.2,"ERD (media_assets, bib_detections, face_embeddings, entitlements), storage/CDN",Backend/DB,4,1,2,100%,Hoàn thành
-1.3,"Kiến trúc Hybrid PC/NAS (VPN/token), wireframe mobile-first, ngưỡng needs_review",Architect/UI,4,2,2,100%,Hoàn thành
-2.1,"Khởi tạo DB + pgvector, Object Storage/CDN, CI/CD, monitoring",DevOps/BE,5,3,3,100%,Hoàn thành
-2.2,"Upload presigned/FTP staging, WebP preview + tiled watermark, quản lý album",Full-stack,7,4,5,100%,Hoàn thành
-2.3,"Giỏ hàng, webhook VietQR idempotent, signed URL tải gốc, lịch sử tải [GATE 1]",Full-stack,7,5,6,100%,Hoàn thành
-3.1,"Queue & worker hybrid (PC GPU / cloud), retry, dedup",BE/AI,6,7,7,100%,Hoàn thành
-3.2,"Bib OCR + Face embedding pipeline, lưu confidence & index theo giải",AI Eng,9,8,9,100%,Hoàn thành
-3.3,"Search UI (Bib/Selfie + rate limit), màn hình Admin sửa nhanh needs_review",Full-stack,6,10,10,100%,Hoàn thành
-4.1,"Benchmark AI trên ảnh thực tế (ngược sáng, mưa, blur), chỉnh ngưỡng",AI/QA,5,11,11,100%,Hoàn thành
-4.2,"Load test, test webhook trùng/lỗi, bảo mật signed URL & takedown",QA/BE,4,12,12,100%,Hoàn thành
-4.3,"Soft-launch giải nhỏ, đo SLA, SOP & backup NAS [GATE 2]",PM/QA,4,13,13,100%,Hoàn thành
-5.1,"Go-live B2C, alert queue/disk/webhook, quy trình CSKH",Ops/PM,3,14,14,100%,Hoàn thành
-5.2,"Cron chuyển file lạnh sang NAS, tối ưu chi phí & index DB",BE/Ops,3,14,15,0%,Chưa bắt đầu
-5.3,"Thiết kế schema video_segments, prototype FFmpeg + tracking + highlight dọc",AI/BE,5,15,16,0%,Chưa bắt đầu
-BUF,"Buffer dự phòng rủi ro tích hợp, đổi scope nhỏ, fix bug production (~15%)",PM,11,1,16,0%,Dự phòng
+1.1,"Phạm vi B2C, chế độ Event Paid/Free (CR-002), Nghị định 13, gỡ ảnh",PM/PO,3.0,1,1,100%,Hoàn thành
+1.2,"ERD (0001-0004), storage/CDN, mở rộng đa môn/đa sản phẩm (CR-003a)",Backend/DB,4.0,1,2,100%,Hoàn thành
+1.3,"Kiến trúc Hybrid PC/NAS (VPN/token), wireframe mobile-first, ngưỡng needs_review",Architect/UI,4.0,2,2,100%,Hoàn thành
+2.1,"Khởi tạo DB + pgvector, Object Storage/CDN, CI/CD, monitoring",DevOps/BE,5.0,3,3,100%,Hoàn thành
+2.2,"Upload presigned/FTP staging, WebP preview + thumb + tiled watermark, quản lý album",Full-stack,7.0,4,5,100%,Hoàn thành
+2.3,"Giỏ hàng, webhook VietQR idempotent, Free Gift 0đ, signed URL [GATE 1]",Full-stack,7.0,5,6,100%,Hoàn thành
+3.1,"Queue & worker hybrid (PC GPU / cloud), retry, dedup SHA-256",BE/AI,6.0,7,7,100%,Hoàn thành
+3.2,"Bib OCR (RapidOCR/PaddleOCR + YOLO) + Face embedding (InsightFace 512-dim)",AI Eng,9.0,8,9,100%,Hoàn thành
+3.3,"Search UI (Bib/Selfie + rate limit), màn hình Admin sửa nhanh needs_review",Full-stack,6.0,10,10,100%,Hoàn thành
+4.1,"Benchmark AI trên ảnh thực tế (Dataset19_dec, Pickleball, Running_Bib)",AI/QA,5.0,11,11,100%,Hoàn thành
+4.2,"Load test, test webhook trùng/lỗi, bảo mật signed URL & takedown",QA/BE,4.0,12,12,100%,Hoàn thành
+4.3,"Soft-launch giải nhỏ, đo SLA, SOP & backup NAS [GATE 2]",PM/QA,4.0,13,13,100%,Hoàn thành
+5.1,"Go-live B2C, alert queue/disk/webhook, quy trình CSKH",Ops/PM,3.0,14,14,100%,Hoàn thành
+5.2,"Migration 0005 + Admin Dark Sidebar Shell & Xác thực Admin (CR-004)",Full-stack,2.0,15,15,0%,Sẵn sàng triển khai
+5.3,"[1a-1b] Tab Tổng quan (KPI + <=30 sự kiện gần đây) & Tab Sự kiện & Album",Full-stack,2.0,15,15,0%,Chưa bắt đầu
+5.4,"[1c-1d] Tab Đơn hàng (lọc, tra cứu, CSKH) & Tab Doanh thu (tháng/sự kiện, CSV)",Full-stack,2.5,15,15,0%,Chưa bắt đầu
+5.5,"[2a-2b-2e] Chi tiết Album: Tổng quan album, Chỉnh sửa & Cấu hình kinh doanh",Full-stack,2.5,16,16,0%,Chưa bắt đầu
+5.6,"[2c-2d] Chi tiết Album: Logo riêng (6 vị trí + căn lề px, preview/download) & Tên miền",Full-stack,2.0,16,16,0%,Chưa bắt đầu
+5.7,"[3a] Admin Tải ảnh từ Máy tính (kéo-thả thư mục, dedup SHA-256, Presigned R2, Live Mode)",Full-stack,2.0,16,16,0%,Chưa bắt đầu
+5.8,"[3b] Đồng bộ ảnh từ Google Drive (link công khai / Service Account -> gdrive_sync.py)",BE/AI,2.5,17,17,0%,Chưa bắt đầu
+5.9,"[3c] Tải ảnh qua SFTP (FileZilla/Cyberduck) + atmoz/sftp & sftp_watcher.py",BE/Ops,2.5,17,17,0%,Chưa bắt đầu
+6.1,"CR-003b (+2.5 MD Buffer): Khung Finisher (4:5, 9:16) & Finish Clip 9:16 từ ảnh tĩnh",Full-stack,0.0,18,18,0%,Chờ sau GĐ 5
+6.2,"Cron chuyển file lạnh từ R2 sang NAS Cold Archive, tối ưu chi phí & index DB",BE/Ops,3.0,18,18,0%,Chờ sau GĐ 5
+6.3,"Prototype AI Video thật (video_segments, FFmpeg 1-2 fps + tracking + highlight dọc 9:16)",AI/BE,5.0,19,19,0%,Chờ sau GĐ 5
+BUF,"Buffer dự phòng (11 MD: đã dùng 1.5 MD CR-002/003a, cấp phát 2.5 MD cho 6.1, còn 7.0 MD)",PM,11.0,1,19,13.6%,Dự phòng

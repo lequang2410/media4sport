@@ -5,6 +5,8 @@ import Link from "next/link";
 import {
   Camera,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Download,
   Eye,
   Gift,
@@ -32,6 +34,9 @@ interface EventInfo {
 interface PhotoItem {
   id: string;
   preview_url: string;
+  thumb_url?: string;
+  width?: number | null;
+  height?: number | null;
   similarity?: number;
 }
 
@@ -50,6 +55,13 @@ export default function HomePage() {
   const [event, setEvent] = useState<EventInfo | null>(null);
   const [photos, setPhotos] = useState<PhotoItem[]>([]);
   const [possiblePhotos, setPossiblePhotos] = useState<PhotoItem[]>([]);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(100);
+  const [totalPhotos, setTotalPhotos] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [isSearchMode, setIsSearchMode] = useState(false);
+  const [loadingPage, setLoadingPage] = useState(false);
+  const galleryTopRef = useRef<HTMLDivElement | null>(null);
   const [tab, setTab] = useState<"bib" | "selfie">("selfie");
   const [bibQuery, setBibQuery] = useState("");
   const [consentChecked, setConsentChecked] = useState(false);
@@ -69,25 +81,91 @@ export default function HomePage() {
   const [order, setOrder] = useState<OrderState | null>(null);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
 
-  async function loadGallery(targetSlug?: string, updateUrl = false) {
-    const slugToLoad = targetSlug ?? event?.slug ?? "saigon-pickleball-open-2026";
-    const res = await fetch(`/api/events/${slugToLoad}`);
-    if (!res.ok) return;
-    const data = await res.json();
-    setEvent(data.event);
-    setPhotos(data.photos ?? []);
-    setPossiblePhotos([]);
-    setSelectedIds([]);
-    setOrder(null);
-    setSearchInfo(`Hiển thị ${data.photos?.length ?? 0} ảnh mới nhất của giải`);
-    if (updateUrl && typeof window !== "undefined") {
-      window.history.replaceState(null, "", `/?event=${encodeURIComponent(slugToLoad)}`);
+  async function loadGallery(options?: {
+    targetSlug?: string;
+    targetPage?: number;
+    targetLimit?: number;
+    updateUrl?: boolean;
+    scrollToGrid?: boolean;
+    resetSelection?: boolean;
+  }) {
+    const slugToLoad = options?.targetSlug ?? event?.slug ?? "saigon-pickleball-open-2026";
+    const pageToLoad = options?.targetPage ?? 1;
+    const limitToLoad = options?.targetLimit ?? pageSize;
+    const isSwitchingEvent = Boolean(options?.targetSlug && event && options.targetSlug !== event.slug);
+
+    setLoadingPage(true);
+    try {
+      const res = await fetch(
+        `/api/events/${slugToLoad}?page=${pageToLoad}&limit=${limitToLoad}`
+      );
+      if (!res.ok) return;
+      const data = await res.json();
+      const pag = data.pagination ?? {
+        page: pageToLoad,
+        limit: limitToLoad,
+        total_photos: data.photos?.length ?? 0,
+        total_pages: 1,
+      };
+
+      setEvent(data.event);
+      setPhotos(data.photos ?? []);
+      setPossiblePhotos([]);
+      setIsSearchMode(false);
+      setPage(pag.page);
+      setPageSize(pag.limit);
+      setTotalPhotos(pag.total_photos);
+      setTotalPages(pag.total_pages);
+
+      if (isSwitchingEvent || options?.resetSelection) {
+        setSelectedIds([]);
+        setOrder(null);
+      }
+
+      const startIdx = pag.total_photos === 0 ? 0 : (pag.page - 1) * pag.limit + 1;
+      const endIdx = Math.min(pag.page * pag.limit, pag.total_photos);
+      setSearchInfo(
+        pag.total_photos > 0
+          ? `Hiển thị ảnh ${startIdx}–${endIdx} / ${pag.total_photos.toLocaleString()} ảnh (Trang ${pag.page}/${pag.total_pages})`
+          : "Chưa có ảnh trong giải đấu này"
+      );
+
+      if (options?.updateUrl && typeof window !== "undefined") {
+        window.history.replaceState(
+          null,
+          "",
+          `/?event=${encodeURIComponent(slugToLoad)}&page=${pag.page}&limit=${pag.limit}`
+        );
+      }
+      if (options?.scrollToGrid && galleryTopRef.current) {
+        galleryTopRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    } finally {
+      setLoadingPage(false);
     }
+  }
+
+  function buildPageNumbers(current: number, total: number): Array<number | "ellipsis"> {
+    if (total <= 7) {
+      return Array.from({ length: total }, (_, i) => i + 1);
+    }
+    const pages: Array<number | "ellipsis"> = [1];
+    const start = Math.max(2, current - 1);
+    const end = Math.min(total - 1, current + 1);
+    if (start > 2) pages.push("ellipsis");
+    for (let i = start; i <= end; i += 1) pages.push(i);
+    if (end < total - 1) pages.push("ellipsis");
+    pages.push(total);
+    return pages;
   }
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const requestedSlug = params.get("event");
+    const requestedPage = Number.parseInt(params.get("page") ?? "1", 10);
+    const requestedLimit = Number.parseInt(params.get("limit") ?? "100", 10);
+    const validPage = Number.isFinite(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+    const validLimit = [60, 100, 200].includes(requestedLimit) ? requestedLimit : 100;
 
     async function init() {
       const listRes = await fetch("/api/events");
@@ -98,7 +176,11 @@ export default function HomePage() {
         setEventsList(list);
       }
       const initialSlug = requestedSlug || list[0]?.slug || "saigon-pickleball-open-2026";
-      await loadGallery(initialSlug);
+      await loadGallery({
+        targetSlug: initialSlug,
+        targetPage: validPage,
+        targetLimit: validLimit,
+      });
     }
 
     init();
@@ -170,6 +252,7 @@ export default function HomePage() {
       }
       setPhotos(data.photos ?? []);
       setPossiblePhotos(data.possible_matches ?? []);
+      setIsSearchMode(true);
       setSearchInfo(
         `✅ Quét Selfie AI hoàn tất (${data.latency_ms} ms): khớp ${data.photos?.length ?? 0} ảnh chính` +
           (data.possible_matches?.length ? ` + ${data.possible_matches.length} ảnh có thể là bạn` : "")
@@ -218,6 +301,7 @@ export default function HomePage() {
           preview_url: p.preview_url,
         }))
       );
+      setIsSearchMode(true);
       setSearchInfo(
         `Tìm Bib #${bibQuery.trim()}: ${data.count ?? 0} ảnh (${data.latency_ms ?? 0} ms)`
       );
@@ -303,21 +387,23 @@ export default function HomePage() {
 
   function renderPhotoCard(p: PhotoItem) {
     const isSelected = selectedIds.includes(p.id);
+    const displaySrc = p.thumb_url || p.preview_url;
     return (
       <div
         key={p.id}
         onClick={() => toggleSelect(p.id)}
-        className={`group relative cursor-pointer overflow-hidden rounded-xl border-2 transition ${
-          isSelected ? "border-brand-amber ring-2 ring-amber-200" : "border-slate-200"
+        className={`group relative mb-3 break-inside-avoid cursor-pointer overflow-hidden rounded-xl border-2 bg-slate-100 shadow-sm transition hover:shadow-md ${
+          isSelected ? "border-brand-amber ring-2 ring-amber-200" : "border-slate-200 hover:border-slate-300"
         }`}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src={p.preview_url}
+          src={displaySrc}
           alt="Media4Sport Preview"
           loading="lazy"
-          className="aspect-[3/2] w-full object-cover"
+          className="block h-auto w-full object-contain transition duration-300 group-hover:scale-[1.02]"
         />
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-12 bg-gradient-to-b from-black/35 to-transparent" />
         <button
           type="button"
           title="Xem ảnh lớn"
@@ -325,21 +411,21 @@ export default function HomePage() {
             e.stopPropagation();
             setLightboxPhoto(p);
           }}
-          className="absolute left-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-black/60 text-white opacity-90 shadow transition hover:bg-black/80"
+          className="absolute left-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-black/65 text-white shadow backdrop-blur-sm transition hover:bg-black/85"
         >
           <Eye className="h-3.5 w-3.5" />
         </button>
         <div className="absolute right-2 top-2">
           <span
             className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold shadow ${
-              isSelected ? "bg-brand-amber text-white" : "bg-white/90 text-slate-700"
+              isSelected ? "bg-brand-amber text-white" : "bg-white/95 text-slate-700"
             }`}
           >
             {isSelected ? <Check className="h-3.5 w-3.5" /> : "+"}
           </span>
         </div>
         {p.similarity !== undefined && (
-          <span className="absolute bottom-1.5 left-1.5 rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300">
+          <span className="absolute bottom-2 left-2 rounded-md bg-black/75 px-2 py-0.5 text-[10px] font-semibold text-emerald-300 backdrop-blur-sm">
             Khớp {(p.similarity * 100).toFixed(0)}%
           </span>
         )}
@@ -388,7 +474,14 @@ export default function HomePage() {
                   <button
                     key={ev.id}
                     type="button"
-                    onClick={() => loadGallery(ev.slug, true)}
+                    onClick={() =>
+                      loadGallery({
+                        targetSlug: ev.slug,
+                        targetPage: 1,
+                        updateUrl: true,
+                        resetSelection: true,
+                      })
+                    }
                     className={`flex w-52 shrink-0 flex-col overflow-hidden rounded-xl border-2 text-left transition ${
                       isActive
                         ? "border-brand-navy bg-slate-50 shadow-sm"
@@ -401,7 +494,7 @@ export default function HomePage() {
                         <img
                           src={ev.cover_preview_url}
                           alt={ev.name}
-                          className="h-full w-full object-cover"
+                          className="h-full w-full object-cover object-[50%_20%]"
                         />
                       ) : (
                         <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-slate-400">
@@ -549,22 +642,128 @@ export default function HomePage() {
           )}
         </div>
 
-        {/* Status Bar */}
-        <div className="flex items-center justify-between text-xs text-slate-600">
-          <span>{searchInfo}</span>
-          <button
-            type="button"
-            onClick={() => loadGallery()}
-            className="font-medium text-brand-accent hover:underline"
-          >
-            Xem tất cả ảnh
-          </button>
+        {/* Status Bar & Page Size Selector */}
+        <div
+          ref={galleryTopRef}
+          className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600"
+        >
+          <span className="font-medium">{searchInfo}</span>
+          <div className="flex items-center gap-3">
+            {!isSearchMode && (
+              <label className="inline-flex items-center gap-1.5 text-slate-500">
+                <span>Hiển thị:</span>
+                <select
+                  value={pageSize}
+                  onChange={(e) => {
+                    const nextLimit = Number(e.target.value);
+                    loadGallery({
+                      targetPage: 1,
+                      targetLimit: nextLimit,
+                      updateUrl: true,
+                    });
+                  }}
+                  className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-brand-navy"
+                >
+                  <option value={60}>60 / trang</option>
+                  <option value={100}>100 / trang</option>
+                  <option value={200}>200 / trang</option>
+                </select>
+              </label>
+            )}
+            <button
+              type="button"
+              onClick={() => loadGallery({ targetPage: 1, updateUrl: true })}
+              className="font-medium text-brand-accent hover:underline"
+            >
+              Xem tất cả ảnh
+            </button>
+          </div>
         </div>
 
-        {/* Primary Photo Grid */}
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        {/* Primary Photo Masonry Grid (Giữ nguyên tỷ lệ gốc cho cả ảnh dọc & ảnh ngang) */}
+        <div
+          className={`columns-2 gap-3 transition-opacity sm:columns-3 ${
+            loadingPage ? "opacity-50" : "opacity-100"
+          }`}
+        >
           {photos.map((p) => renderPhotoCard(p))}
         </div>
+
+        {/* Pagination Bar (Chỉ hiển thị khi duyệt gallery sự kiện & có nhiều hơn 1 trang) */}
+        {!isSearchMode && totalPages > 1 && (
+          <div className="mt-2 flex flex-col items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:flex-row sm:justify-between">
+            <div className="flex flex-wrap items-center justify-center gap-1.5">
+              <button
+                type="button"
+                disabled={page <= 1 || loadingPage}
+                onClick={() =>
+                  loadGallery({ targetPage: page - 1, updateUrl: true, scrollToGrid: true })
+                }
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-brand-navy hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" /> Trước
+              </button>
+
+              {buildPageNumbers(page, totalPages).map((item, idx) =>
+                item === "ellipsis" ? (
+                  <span key={`e-${idx}`} className="px-1 text-xs text-slate-400">
+                    …
+                  </span>
+                ) : (
+                  <button
+                    key={item}
+                    type="button"
+                    disabled={loadingPage}
+                    onClick={() =>
+                      loadGallery({ targetPage: item, updateUrl: true, scrollToGrid: true })
+                    }
+                    className={`min-w-[32px] rounded-lg px-2 py-1.5 text-xs font-bold transition ${
+                      item === page
+                        ? "bg-brand-navy text-white shadow-sm"
+                        : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                    }`}
+                  >
+                    {item}
+                  </button>
+                )
+              )}
+
+              <button
+                type="button"
+                disabled={page >= totalPages || loadingPage}
+                onClick={() =>
+                  loadGallery({ targetPage: page + 1, updateUrl: true, scrollToGrid: true })
+                }
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-brand-navy hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                Sau <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            {/* Nút lựa chọn số trang trực tiếp */}
+            <label className="inline-flex items-center gap-2 text-xs text-slate-600">
+              <span>Chọn trang:</span>
+              <select
+                value={page}
+                disabled={loadingPage}
+                onChange={(e) =>
+                  loadGallery({
+                    targetPage: Number(e.target.value),
+                    updateUrl: true,
+                    scrollToGrid: true,
+                  })
+                }
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-brand-navy"
+              >
+                {Array.from({ length: totalPages }, (_, i) => i + 1).map((pNum) => (
+                  <option key={pNum} value={pNum}>
+                    Trang {pNum} / {totalPages}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        )}
 
         {/* Possible Matches (0.35 - 0.42 similarity — góc nghiêng / đội mũ) */}
         {possiblePhotos.length > 0 && (
@@ -573,7 +772,7 @@ export default function HomePage() {
               <UserCheck className="h-4 w-4 text-brand-accent" />
               <span>Có thể là bạn (góc nghiêng / ánh sáng yếu — {possiblePhotos.length} ảnh)</span>
             </div>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <div className="columns-2 gap-3 sm:columns-3">
               {possiblePhotos.map((p) => renderPhotoCard(p))}
             </div>
           </div>
@@ -596,12 +795,12 @@ export default function HomePage() {
                 <X className="h-5 w-5 text-slate-300 hover:text-white" />
               </button>
             </div>
-            <div className="flex flex-1 items-center justify-center overflow-auto bg-black p-2">
+            <div className="flex flex-1 items-center justify-center overflow-auto bg-black p-3">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={lightboxPhoto.preview_url}
                 alt="Xem trước ảnh lớn"
-                className="max-h-[70vh] w-auto object-contain"
+                className="max-h-[75vh] max-w-full w-auto h-auto rounded object-contain"
               />
             </div>
             <div className="flex items-center justify-between border-t border-slate-800 bg-slate-900 px-4 py-3">
