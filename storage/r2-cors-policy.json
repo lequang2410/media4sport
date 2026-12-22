@@ -3,7 +3,8 @@
     "AllowedOrigins": [
       "https://media4sport.com",
       "https://www.media4sport.com",
-      "http://localhost:3000"
+      "http://localhost:3000",
+      "http://localhost:3001"
     ],
     "AllowedMethods": [
       "GET",

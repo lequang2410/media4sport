@@ -3,6 +3,7 @@ import { logger } from "./logger";
 
 export const AI_QUEUE_KEY = "m4s:queue:ai_jobs";
 export const AI_DLQ_KEY = "m4s:queue:ai_dlq";
+export const INGEST_QUEUE_KEY = "m4s:queue:ingest_jobs";
 export const WORKER_HEARTBEAT_PREFIX = "m4s:worker:hb:";
 
 declare global {
@@ -44,6 +45,30 @@ export async function enqueueAiJob(job: AiJobPayload): Promise<boolean> {
     enqueued_at: new Date().toISOString(),
   });
   await redis.lpush(AI_QUEUE_KEY, payload);
+  return true;
+}
+
+export interface IngestJobPayload {
+  job_id: string;
+  event_id: string;
+  album_id?: string | null;
+  source_type: "gdrive" | "sftp";
+  folder_id?: string;
+  live_sync?: boolean;
+  enqueued_at?: string;
+}
+
+export async function enqueueIngestJob(job: IngestJobPayload): Promise<boolean> {
+  const redis = getRedis();
+  if (!redis) {
+    logger.warn("REDIS_URL not configured; skipping enqueueIngestJob", { job_id: job.job_id });
+    return false;
+  }
+  const payload = JSON.stringify({
+    ...job,
+    enqueued_at: new Date().toISOString(),
+  });
+  await redis.lpush(INGEST_QUEUE_KEY, payload);
   return true;
 }
 

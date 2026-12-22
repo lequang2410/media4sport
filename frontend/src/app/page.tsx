@@ -27,6 +27,9 @@ interface EventInfo {
   pricing_mode: "paid" | "free";
   single_photo_price_vnd: number;
   combo_all_price_vnd: number;
+  enable_bib_search?: boolean;
+  enable_face_search?: boolean;
+  live_ingest_enabled?: boolean;
   photo_count?: number;
   cover_preview_url?: string | null;
 }
@@ -109,6 +112,11 @@ export default function HomePage() {
       };
 
       setEvent(data.event);
+      if (data.event?.enable_face_search === false && data.event?.enable_bib_search !== false) {
+        setTab("bib");
+      } else if (data.event?.enable_bib_search === false && data.event?.enable_face_search !== false) {
+        setTab("selfie");
+      }
       setPhotos(data.photos ?? []);
       setPossiblePhotos([]);
       setIsSearchMode(false);
@@ -446,16 +454,10 @@ export default function HomePage() {
         </Link>
         <div className="flex items-center gap-2 text-xs">
           <Link
-            href="/admin/events"
+            href="/admin"
             className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 font-medium text-brand-navy hover:bg-slate-100"
           >
-            <PlusCircle className="h-3 w-3" /> Events
-          </Link>
-          <Link
-            href="/admin/review"
-            className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 font-medium text-brand-navy hover:bg-slate-100"
-          >
-            <Wrench className="h-3 w-3" /> Review
+            <Wrench className="h-3 w-3" /> Admin
           </Link>
         </div>
       </header>
@@ -545,30 +547,41 @@ export default function HomePage() {
           )}
         </div>
 
-        {/* Dual Search Box */}
+        {/* Dual Search Box (tự động ẩn tab Bib/Selfie theo cấu hình sự kiện v1.5) */}
+        {(event?.enable_face_search !== false || event?.enable_bib_search !== false) && (
         <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-          <div className="grid grid-cols-2 gap-1 rounded-lg bg-slate-200 p-1 text-xs font-semibold">
-            <button
-              type="button"
-              onClick={() => setTab("selfie")}
-              className={`rounded-md py-2 transition ${
-                tab === "selfie" ? "bg-white text-brand-navy shadow-sm" : "text-slate-600"
-              }`}
-            >
-              Tìm bằng Selfie AI
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab("bib")}
-              className={`rounded-md py-2 transition ${
-                tab === "bib" ? "bg-white text-brand-navy shadow-sm" : "text-slate-600"
-              }`}
-            >
-              Tìm theo Số Bib
-            </button>
+          <div
+            className={`grid gap-1 rounded-lg bg-slate-200 p-1 text-xs font-semibold ${
+              event?.enable_face_search !== false && event?.enable_bib_search !== false
+                ? "grid-cols-2"
+                : "grid-cols-1"
+            }`}
+          >
+            {event?.enable_face_search !== false && (
+              <button
+                type="button"
+                onClick={() => setTab("selfie")}
+                className={`rounded-md py-2 transition ${
+                  tab === "selfie" ? "bg-white text-brand-navy shadow-sm" : "text-slate-600"
+                }`}
+              >
+                Tìm bằng Selfie AI
+              </button>
+            )}
+            {event?.enable_bib_search !== false && (
+              <button
+                type="button"
+                onClick={() => setTab("bib")}
+                className={`rounded-md py-2 transition ${
+                  tab === "bib" ? "bg-white text-brand-navy shadow-sm" : "text-slate-600"
+                }`}
+              >
+                Tìm theo Số Bib
+              </button>
+            )}
           </div>
 
-          {tab === "bib" ? (
+          {tab === "bib" && event?.enable_bib_search !== false ? (
             <form onSubmit={handleBibSearch} className="mt-3 flex gap-2">
               <input
                 value={bibQuery}
@@ -641,6 +654,7 @@ export default function HomePage() {
             </div>
           )}
         </div>
+        )}
 
         {/* Status Bar & Page Size Selector */}
         <div

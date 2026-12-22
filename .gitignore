@@ -22,6 +22,8 @@ venv/
 
 # Docker / Local Data & Offline QA Datasets (kept locally, not pushed to GitHub)
 ops/infra/.data/
+ops/infra/sftp_data/
+ops/infra/sftp_users.conf
 ops/qa-benchmark/dataset/*
 !ops/qa-benchmark/dataset/README.md
 

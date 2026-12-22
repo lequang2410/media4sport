@@ -16,9 +16,10 @@ export async function GET(
   const requestedPage = Number.isFinite(rawPage) && rawPage > 0 ? rawPage : 1;
 
   const eventRes = await queryDb(
-    `SELECT id, slug, name, sport_type, event_date, location, organizer, categories,
-            pricing_mode, single_photo_price_vnd, combo_all_price_vnd, status
-     FROM events WHERE slug = $1 LIMIT 1`,
+    `SELECT id, slug, name, sport_type, event_date, location, province, organizer, categories,
+            pricing_mode, single_photo_price_vnd, combo_all_price_vnd, status, visibility,
+            enable_bib_search, enable_face_search, custom_domain, live_ingest_enabled, cover_r2_key
+     FROM events WHERE slug = $1 AND status = 'published' LIMIT 1`,
     [slug]
   );
 

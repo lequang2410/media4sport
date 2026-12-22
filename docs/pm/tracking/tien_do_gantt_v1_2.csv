@@ -12,14 +12,14 @@ Mã,Hạng mục công việc (WBS),Vai trò,MD,Tuần BĐ,Tuần KT,% HT,Trạn
 4.2,"Load test, test webhook trùng/lỗi, bảo mật signed URL & takedown",QA/BE,4.0,12,12,100%,Hoàn thành
 4.3,"Soft-launch giải nhỏ, đo SLA, SOP & backup NAS [GATE 2]",PM/QA,4.0,13,13,100%,Hoàn thành
 5.1,"Go-live B2C, alert queue/disk/webhook, quy trình CSKH",Ops/PM,3.0,14,14,100%,Hoàn thành
-5.2,"Migration 0005 + Admin Dark Sidebar Shell & Xác thực Admin (CR-004)",Full-stack,2.0,15,15,0%,Sẵn sàng triển khai
-5.3,"[1a-1b] Tab Tổng quan (KPI + <=30 sự kiện gần đây) & Tab Sự kiện & Album",Full-stack,2.0,15,15,0%,Chưa bắt đầu
-5.4,"[1c-1d] Tab Đơn hàng (lọc, tra cứu, CSKH) & Tab Doanh thu (tháng/sự kiện, CSV)",Full-stack,2.5,15,15,0%,Chưa bắt đầu
-5.5,"[2a-2b-2e] Chi tiết Album: Tổng quan album, Chỉnh sửa & Cấu hình kinh doanh",Full-stack,2.5,16,16,0%,Chưa bắt đầu
-5.6,"[2c-2d] Chi tiết Album: Logo riêng (6 vị trí + căn lề px, preview/download) & Tên miền",Full-stack,2.0,16,16,0%,Chưa bắt đầu
-5.7,"[3a] Admin Tải ảnh từ Máy tính (kéo-thả thư mục, dedup SHA-256, Presigned R2, Live Mode)",Full-stack,2.0,16,16,0%,Chưa bắt đầu
-5.8,"[3b] Đồng bộ ảnh từ Google Drive (link công khai / Service Account -> gdrive_sync.py)",BE/AI,2.5,17,17,0%,Chưa bắt đầu
-5.9,"[3c] Tải ảnh qua SFTP (FileZilla/Cyberduck) + atmoz/sftp & sftp_watcher.py",BE/Ops,2.5,17,17,0%,Chưa bắt đầu
+5.2,"Migration 0005 + Admin Dark Sidebar Shell & Xác thực Admin (CR-004)",Full-stack,2.0,15,15,100%,Hoàn thành (nhánh feat/wbs-5)
+5.3,"[1a-1b] Tab Tổng quan (KPI + <=30 sự kiện gần đây) & Tab Sự kiện & Album",Full-stack,2.0,15,15,100%,Hoàn thành (nhánh feat/wbs-5)
+5.4,"[1c-1d] Tab Đơn hàng (lọc, tra cứu, CSKH) & Tab Doanh thu (tháng/sự kiện, CSV)",Full-stack,2.5,15,15,100%,Hoàn thành (nhánh feat/wbs-5)
+5.5,"[2a-2b-2e] Chi tiết Album: Tổng quan album, Chỉnh sửa & Cấu hình kinh doanh",Full-stack,2.5,16,16,100%,Hoàn thành (nhánh feat/wbs-5)
+5.6,"[2c-2d] Chi tiết Album: Logo riêng (6 vị trí + căn lề px, preview/download) & Tên miền",Full-stack,2.0,16,16,100%,Hoàn thành (nhánh feat/wbs-5)
+5.7,"[3a] Admin Tải ảnh từ Máy tính (kéo-thả thư mục, dedup SHA-256, Presigned R2, Live Mode)",Full-stack,2.0,16,16,100%,Hoàn thành (nhánh feat/wbs-5)
+5.8,"[3b] Đồng bộ ảnh từ Google Drive (link công khai / Service Account -> gdrive_sync.py)",BE/AI,2.5,17,17,100%,Hoàn thành (nhánh feat/wbs-5)
+5.9,"[3c] Tải ảnh qua SFTP (FileZilla/Cyberduck) + atmoz/sftp & sftp_watcher.py",BE/Ops,2.5,17,17,100%,Hoàn thành (nhánh feat/wbs-5)
 6.1,"CR-003b (+2.5 MD Buffer): Khung Finisher (4:5, 9:16) & Finish Clip 9:16 từ ảnh tĩnh",Full-stack,0.0,18,18,0%,Chờ sau GĐ 5
 6.2,"Cron chuyển file lạnh từ R2 sang NAS Cold Archive, tối ưu chi phí & index DB",BE/Ops,3.0,18,18,0%,Chờ sau GĐ 5
 6.3,"Prototype AI Video thật (video_segments, FFmpeg 1-2 fps + tracking + highlight dọc 9:16)",AI/BE,5.0,19,19,0%,Chờ sau GĐ 5

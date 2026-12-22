@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { getAdminSessionFromRequest, isValidWorkerBearer } from "@/lib/admin-auth";
 import { queryDb } from "@/lib/db";
 import { getPublicPreviewUrl } from "@/lib/r2";
 
@@ -44,16 +45,20 @@ export async function GET(request: Request) {
   const includeAll = url.searchParams.get("all") === "1";
 
   const { rows } = await queryDb(
-    `SELECT id, slug, name, sport_type, event_date, location, organizer, categories,
-            pricing_mode, single_photo_price_vnd, combo_all_price_vnd, status,
+    `SELECT id, slug, name, sport_type, event_date, location, province, organizer, categories,
+            pricing_mode, single_photo_price_vnd, combo_all_price_vnd, status, visibility,
+            enable_bib_search, enable_face_search, live_ingest_enabled,
             (SELECT COUNT(*)::int FROM media_assets ma WHERE ma.event_id = events.id AND ma.is_hidden = FALSE) AS photo_count,
-            (SELECT ma.r2_preview_key
-             FROM media_assets ma
-             WHERE ma.event_id = events.id AND ma.is_hidden = FALSE AND ma.r2_preview_key IS NOT NULL
-             ORDER BY ma.captured_at DESC NULLS LAST, ma.created_at DESC
-             LIMIT 1) AS cover_preview_key
+            COALESCE(
+              cover_r2_key,
+              (SELECT ma.r2_preview_key
+               FROM media_assets ma
+               WHERE ma.event_id = events.id AND ma.is_hidden = FALSE AND ma.r2_preview_key IS NOT NULL
+               ORDER BY ma.is_featured DESC, ma.captured_at DESC NULLS LAST, ma.created_at DESC
+               LIMIT 1)
+            ) AS cover_preview_key
      FROM events
-     ${includeAll ? "" : "WHERE status = 'published'"}
+     ${includeAll ? "" : "WHERE status = 'published' AND visibility = 'public'"}
      ORDER BY event_date DESC, created_at DESC`
   );
   const events = rows.map((row) => ({
@@ -64,6 +69,11 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const session = await getAdminSessionFromRequest(request);
+  const workerOk = isValidWorkerBearer(request.headers.get("authorization"));
+  if (!session && !workerOk) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
   const body = await request.json();
   const parsed = createEventSchema.safeParse(body);
   if (!parsed.success) {
