@@ -95,10 +95,11 @@ export async function POST(request: Request) {
       [finalStatus, data.amount, data.reference, order.id]
     );
 
-    // 5. Tự động cấp quyền tải file gốc (entitlements) cho toàn bộ ảnh trong đơn
+    // 5. Tự động cấp quyền tải file gốc (entitlements) cho các item có asset_id (CR-003a nullable-safe)
     await client.query(
       `INSERT INTO entitlements (order_id, asset_id)
-       SELECT order_id, asset_id FROM order_items WHERE order_id = $1
+       SELECT order_id, asset_id FROM order_items
+       WHERE order_id = $1 AND asset_id IS NOT NULL
        ON CONFLICT (order_id, asset_id) DO NOTHING`,
       [order.id]
     );

@@ -22,7 +22,12 @@ except Exception:
     Image = None
 
 BASE_URL = os.getenv("BASE_URL", "http://localhost:3000").rstrip("/")
+WORKER_AUTH_TOKEN = os.getenv("WORKER_AUTH_TOKEN", "")
 IMG_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
+
+
+def _auth_headers() -> dict:
+    return {"Authorization": f"Bearer {WORKER_AUTH_TOKEN}"} if WORKER_AUTH_TOKEN else {}
 
 
 def detect_content_type(filepath: Path) -> str:
@@ -66,6 +71,8 @@ def ingest_one(root: Path, filepath: Path, event_id: str) -> str:
     payload = {
         "event_id": event_id,
         "sha256_hash": sha256,
+        "original_filename": filepath.name,
+        "ingest_source": "cli",
         "content_type": content_type,
         "file_size_bytes": len(data),
     }
@@ -77,6 +84,7 @@ def ingest_one(root: Path, filepath: Path, event_id: str) -> str:
     p = requests.post(
         f"{BASE_URL}/api/admin/uploads/presign",
         json=payload,
+        headers=_auth_headers(),
         timeout=30,
     )
     p.raise_for_status()
@@ -95,6 +103,7 @@ def ingest_one(root: Path, filepath: Path, event_id: str) -> str:
     r_comp = requests.post(
         f"{BASE_URL}/api/admin/uploads/complete",
         json={"asset_id": presign["asset_id"], "generate_preview_inline": True},
+        headers=_auth_headers(),
         timeout=60,
     )
     r_comp.raise_for_status()

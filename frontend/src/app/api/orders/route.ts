@@ -86,14 +86,16 @@ export async function POST(request: Request) {
 
       for (const assetId of uniqueAssetIds) {
         await client.query(
-          `INSERT INTO order_items (order_id, asset_id, unit_price_vnd) VALUES ($1, $2, 0)`,
+          `INSERT INTO order_items (order_id, asset_id, unit_price_vnd, item_type, metadata)
+           VALUES ($1, $2, 0, 'photo', '{}'::jsonb)`,
           [order.id, assetId]
         );
       }
 
       await client.query(
         `INSERT INTO entitlements (order_id, asset_id)
-         SELECT order_id, asset_id FROM order_items WHERE order_id = $1
+         SELECT order_id, asset_id FROM order_items
+         WHERE order_id = $1 AND asset_id IS NOT NULL
          ON CONFLICT (order_id, asset_id) DO NOTHING`,
         [order.id]
       );
@@ -141,7 +143,8 @@ export async function POST(request: Request) {
 
     for (const assetId of uniqueAssetIds) {
       await client.query(
-        `INSERT INTO order_items (order_id, asset_id, unit_price_vnd) VALUES ($1, $2, $3)`,
+        `INSERT INTO order_items (order_id, asset_id, unit_price_vnd, item_type, metadata)
+         VALUES ($1, $2, $3, 'photo', '{}'::jsonb)`,
         [order.id, assetId, unitPrice]
       );
     }

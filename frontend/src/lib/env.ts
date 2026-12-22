@@ -16,6 +16,12 @@ const serverEnvSchema = z.object({
     .transform((v) => v === "true"),
   REDIS_URL: z.string().optional(),
   WORKER_AUTH_TOKEN: z.string().optional(),
+  ADMIN_EMAIL: z.string().optional(),
+  ADMIN_PASSWORD: z.string().optional(),
+  ADMIN_SESSION_SECRET: z.string().optional(),
+  SFTP_PUBLIC_HOST: z.string().optional(),
+  SFTP_PUBLIC_PORT: z.string().optional(),
+  GOOGLE_SERVICE_ACCOUNT_EMAIL: z.string().optional(),
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;

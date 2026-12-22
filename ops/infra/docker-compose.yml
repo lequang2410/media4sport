@@ -63,6 +63,17 @@ services:
       echo 'R2 local buckets initialized: media4sport-public (public) & media4sport-private (private)';
       "
 
+  # SFTP Server cho Thợ ảnh upload bằng FileZilla / Cyberduck / WinSCP (WBS 5.9)
+  sftp:
+    image: atmoz/sftp:alpine
+    container_name: media4sport-sftp
+    restart: unless-stopped
+    ports:
+      - "2222:22"
+    volumes:
+      - ./sftp_data:/home
+      - ./sftp_users.conf:/etc/sftp/users.conf:ro
+
 volumes:
   pgvector_data:
   redis_data:
