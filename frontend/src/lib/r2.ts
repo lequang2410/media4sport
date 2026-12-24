@@ -16,9 +16,12 @@ export function getR2Client(): S3Client {
   if (!global.__media4sportR2Client) {
     const env = getServerEnv();
     global.__media4sportR2Client = new S3Client({
-      region: env.R2_REGION,
-      endpoint: env.R2_ENDPOINT,
+      region: env.R2_REGION || "auto",
+      endpoint: env.R2_ENDPOINT.replace(/\/+$/, ""),
       forcePathStyle: env.R2_FORCE_PATH_STYLE,
+      // Bắt buộc cho AWS SDK v3.729+ khi kết nối Cloudflare R2 để tránh lỗi checksum header
+      requestChecksumCalculation: "WHEN_REQUIRED",
+      responseChecksumValidation: "WHEN_REQUIRED",
       credentials: {
         accessKeyId: env.R2_ACCESS_KEY_ID,
         secretAccessKey: env.R2_SECRET_ACCESS_KEY,
@@ -96,11 +99,23 @@ export async function healthCheckR2(): Promise<{
 
     const publicBucket = pubRes.status === "fulfilled";
     const privateBucket = privRes.status === "fulfilled";
+    const errors: string[] = [];
+    if (pubRes.status === "rejected") {
+      errors.push(
+        `public(${env.R2_PUBLIC_BUCKET}): ${pubRes.reason instanceof Error ? pubRes.reason.message : String(pubRes.reason)}`
+      );
+    }
+    if (privRes.status === "rejected") {
+      errors.push(
+        `private(${env.R2_PRIVATE_BUCKET}): ${privRes.reason instanceof Error ? privRes.reason.message : String(privRes.reason)}`
+      );
+    }
 
     return {
       ok: publicBucket && privateBucket,
       publicBucket,
       privateBucket,
+      ...(errors.length > 0 ? { error: errors.join(" | ") } : {}),
     };
   } catch (err) {
     return {

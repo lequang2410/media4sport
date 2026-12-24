@@ -19,12 +19,26 @@ function shouldUseSsl(connectionString: string): boolean {
   return !isLocal;
 }
 
+function normalizeConnectionString(connectionString: string, stripSslMode: boolean): string {
+  if (!stripSslMode) return connectionString;
+  try {
+    const parsed = new URL(connectionString);
+    // pg-connection-string sẽ ghi đè ssl.rejectUnauthorized=false nếu còn giữ ?sslmode=require
+    parsed.searchParams.delete("sslmode");
+    return parsed.toString();
+  } catch {
+    return connectionString.replace(/([?&])sslmode=[^&]*(&?)/gi, (_, p1, p2) =>
+      p1 === "?" && p2 ? "?" : p2 ? p1 : ""
+    );
+  }
+}
+
 export function getDbPool(): Pool {
   if (!global.__media4sportPgPool) {
     const env = getServerEnv();
     const useSsl = shouldUseSsl(env.DATABASE_URL);
     global.__media4sportPgPool = new Pool({
-      connectionString: env.DATABASE_URL,
+      connectionString: normalizeConnectionString(env.DATABASE_URL, useSsl),
       // Serverless (Vercel Hobby) dùng pool nhỏ để tránh cạn kết nối Supabase Free Tier
       max: process.env.VERCEL ? 5 : 10,
       idleTimeoutMillis: 20_000,
