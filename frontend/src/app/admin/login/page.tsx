@@ -3,7 +3,7 @@
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, Lock, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, Lock, ShieldCheck } from "lucide-react";
 
 function AdminLoginForm() {
   const router = useRouter();
@@ -12,6 +12,7 @@ function AdminLoginForm() {
 
   const [email, setEmail] = useState("admin@media4sport.com");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -50,7 +51,7 @@ function AdminLoginForm() {
             <ArrowLeft className="h-3.5 w-3.5" /> Trang chủ VĐV
           </Link>
           <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-400">
-            <ShieldCheck className="h-3.5 w-3.5" /> Admin Portal v1.5
+            <ShieldCheck className="h-3.5 w-3.5" /> Admin Portal v1.6
           </span>
         </div>
 
@@ -86,18 +87,29 @@ function AdminLoginForm() {
           </div>
 
           <div>
-            <label className="mb-1.5 block text-xs font-semibold text-slate-300">
+            <label htmlFor="admin-password" className="mb-1.5 block text-xs font-semibold text-slate-300">
               Mật khẩu
             </label>
-            <input
-              type="password"
-              required
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••••••"
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-amber-500 focus:outline-none"
-            />
+            <div className="relative">
+              <input
+                id="admin-password"
+                type={showPassword ? "text" : "password"}
+                required
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••••••"
+                className="min-h-[44px] w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 pr-11 text-sm text-white placeholder-slate-500 focus:border-amber-500 focus:outline-none"
+              />
+              <button
+                type="button"
+                aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                onClick={() => setShowPassword((v) => !v)}
+                className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white"
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
           </div>
 
           {error && (

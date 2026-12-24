@@ -15,8 +15,8 @@ from config import WorkerConfig
 
 logger = logging.getLogger("m4s-pipeline")
 BIB_CLEAN_RE = re.compile(r"[^A-Z0-9]")
-# Số Bib thể thao chuẩn: 2-6 chữ số thuần (VD: 512, 2031, 5028) hoặc 1 chữ cái + 2-5 số (VD: A1042, F205)
-BIB_STRICT_RE = re.compile(r"^(?:[A-Z]?\d{3,6}|\d{2,6})$")
+# Số Bib thể thao chuẩn: 2-6 chữ số thuần (VD: 512, 2031, 5028) hoặc 1-2 chữ cái + 3-6 số (VD: A83836, FM1042)
+BIB_STRICT_RE = re.compile(r"^(?:[A-Z]{1,2}\d{3,6}|\d{2,6})$")
 
 
 class Media4SportAiPipeline:
@@ -77,11 +77,20 @@ class Media4SportAiPipeline:
 
     @staticmethod
     def _decode_image(image_bytes: bytes) -> np.ndarray:
-        arr = np.frombuffer(image_bytes, dtype=np.uint8)
-        img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
-        if img is None:
-            raise ValueError("Unable to decode image bytes")
-        return img
+        # Ưu tiên Pillow exif_transpose để ảnh chụp dọc (EXIF rotation 90°/270°) luôn đứng thẳng trước khi OCR Bib
+        try:
+            import io
+            from PIL import Image, ImageOps
+
+            with Image.open(io.BytesIO(image_bytes)) as pil_im:
+                upright = ImageOps.exif_transpose(pil_im).convert("RGB")
+                return cv2.cvtColor(np.array(upright), cv2.COLOR_RGB2BGR)
+        except Exception:
+            arr = np.frombuffer(image_bytes, dtype=np.uint8)
+            img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+            if img is None:
+                raise ValueError("Unable to decode image bytes")
+            return img
 
     @staticmethod
     def _normalize_bib(raw_text: str) -> str:
@@ -147,13 +156,13 @@ class Media4SportAiPipeline:
                         detections.append({"bib_number": "UNREAD", "bbox": bbox, "confidence": round(combined_conf, 4), "needs_review": True})
             return detections
 
-        # Fallback không có YOLOv8 custom weights: quét toàn ảnh (resize max 1600px để tối ưu tốc độ)
+        # Fallback không có YOLOv8 custom weights: quét toàn ảnh (resize max 2200px để đọc rõ Bib ở xa)
         # và trích xuất tất cả các số Bib xuất hiện trong khung hình kèm bbox riêng từng biển Bib.
         scale = 1.0
         ocr_img = img
         max_dim = max(h, w)
-        if max_dim > 1600:
-            scale = 1600.0 / max_dim
+        if max_dim > 2200:
+            scale = 2200.0 / max_dim
             ocr_img = cv2.resize(img, (int(w * scale), int(h * scale)), interpolation=cv2.INTER_AREA)
 
         oh, ow = ocr_img.shape[:2]
@@ -225,11 +234,16 @@ class Media4SportAiPipeline:
 
         return results
 
-    def process_image(self, image_bytes: bytes, skip_bib_ocr: bool = False) -> Dict[str, Any]:
+    def process_image(
+        self,
+        image_bytes: bytes,
+        skip_bib_ocr: bool = False,
+        skip_face_embed: bool = False,
+    ) -> Dict[str, Any]:
         img = self._decode_image(image_bytes)
         return {
             "bib_detections": [] if skip_bib_ocr else self.detect_bibs(img),
-            "face_embeddings": self.extract_faces(img),
+            "face_embeddings": [] if skip_face_embed else self.extract_faces(img),
         }
 
     def extract_primary_selfie_embedding(self, image_bytes: bytes) -> Optional[List[float]]:

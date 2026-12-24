@@ -23,5 +23,7 @@ class WorkerConfig:
     face_min_size_px: int = int(os.getenv("FACE_MIN_SIZE_PX", "32"))
     yolo_bib_model_path: str = os.getenv("YOLO_BIB_MODEL_PATH", "./models/yolov8n-bib.pt")
 
-    max_retries: int = 3
-    heartbeat_interval_sec: int = 30
+    max_retries: int = int(os.getenv("WORKER_MAX_RETRIES", "3"))
+    # Tối ưu cho Upstash Redis Free Tier (10k commands/ngày): brpop 25s + heartbeat 60s ≈ 4.800 cmds/ngày
+    heartbeat_interval_sec: int = int(os.getenv("WORKER_HEARTBEAT_INTERVAL_SEC", "60"))
+    brpop_timeout_sec: int = int(os.getenv("WORKER_BRPOP_TIMEOUT_SEC", "25"))

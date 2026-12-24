@@ -1,29 +1,40 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Camera,
   Check,
+  CheckCheck,
   ChevronLeft,
   ChevronRight,
+  Copy,
   Download,
   Eye,
+  Flag,
   Gift,
   Image as ImageIcon,
-  PlusCircle,
+  Loader2,
+  Radio,
+  RotateCcw,
   Search,
   ShieldCheck,
   ShoppingCart,
+  Sparkles,
+  Trash2,
   UserCheck,
   Wrench,
   X,
 } from "lucide-react";
+import { useToast } from "@/components/ui/ToastProvider";
 
 interface EventInfo {
   id: string;
   slug: string;
   name: string;
+  sport_type?: string;
+  event_date?: string;
+  location?: string | null;
   pricing_mode: "paid" | "free";
   single_photo_price_vnd: number;
   combo_all_price_vnd: number;
@@ -53,7 +64,62 @@ interface OrderState {
   assetIds: string[];
 }
 
+const SKELETON_HEIGHTS = [
+  "h-44",
+  "h-60",
+  "h-52",
+  "h-48",
+  "h-64",
+  "h-44",
+  "h-56",
+  "h-52",
+  "h-60",
+  "h-48",
+  "h-52",
+  "h-44",
+];
+
+/**
+ * Nén ảnh Selfie phía trình duyệt về tối đa 1024px (~150-250KB)
+ * để tải nhanh trên mạng 4G và luôn dưới ngưỡng 4.5MB của Vercel Serverless.
+ */
+async function compressSelfieBlob(blob: Blob): Promise<Blob> {
+  if (typeof window === "undefined" || blob.size <= 350 * 1024) {
+    return blob;
+  }
+  try {
+    const imgUrl = URL.createObjectURL(blob);
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = reject;
+        el.src = imgUrl;
+      });
+      const maxDim = 1024;
+      const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+      const w = Math.max(1, Math.round(img.naturalWidth * scale));
+      const h = Math.max(1, Math.round(img.naturalHeight * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return blob;
+      ctx.drawImage(img, 0, 0, w, h);
+      const out = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob((b) => resolve(b), "image/jpeg", 0.86)
+      );
+      return out && out.size < blob.size ? out : blob;
+    } finally {
+      URL.revokeObjectURL(imgUrl);
+    }
+  } catch {
+    return blob;
+  }
+}
+
 export default function HomePage() {
+  const toast = useToast();
   const [eventsList, setEventsList] = useState<EventInfo[]>([]);
   const [event, setEvent] = useState<EventInfo | null>(null);
   const [photos, setPhotos] = useState<PhotoItem[]>([]);
@@ -63,7 +129,7 @@ export default function HomePage() {
   const [totalPhotos, setTotalPhotos] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [isSearchMode, setIsSearchMode] = useState(false);
-  const [loadingPage, setLoadingPage] = useState(false);
+  const [loadingPage, setLoadingPage] = useState(true);
   const galleryTopRef = useRef<HTMLDivElement | null>(null);
   const [tab, setTab] = useState<"bib" | "selfie">("selfie");
   const [bibQuery, setBibQuery] = useState("");
@@ -80,9 +146,58 @@ export default function HomePage() {
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [lightboxPhoto, setLightboxPhoto] = useState<PhotoItem | null>(null);
-  const [email, setEmail] = useState("vdv-test@media4sport.com");
+  const touchStartXRef = useRef<number | null>(null);
+  const [email, setEmail] = useState("");
   const [order, setOrder] = useState<OrderState | null>(null);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [creatingOrder, setCreatingOrder] = useState(false);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+
+  const allVisiblePhotos = useMemo(
+    () => [...photos, ...possiblePhotos],
+    [photos, possiblePhotos]
+  );
+
+  const lightboxIndex = useMemo(() => {
+    if (!lightboxPhoto) return -1;
+    return allVisiblePhotos.findIndex((p) => p.id === lightboxPhoto.id);
+  }, [allVisiblePhotos, lightboxPhoto]);
+
+  const navigateLightbox = useCallback(
+    (delta: number) => {
+      if (lightboxIndex < 0 || allVisiblePhotos.length <= 1) return;
+      const nextIdx = (lightboxIndex + delta + allVisiblePhotos.length) % allVisiblePhotos.length;
+      setLightboxPhoto(allVisiblePhotos[nextIdx]);
+    },
+    [allVisiblePhotos, lightboxIndex]
+  );
+
+  const toggleSelect = useCallback((id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  }, []);
+
+  // Keyboard shortcuts cho Lightbox (←, →, Esc, Space)
+  useEffect(() => {
+    if (!lightboxPhoto) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setLightboxPhoto(null);
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        navigateLightbox(-1);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        navigateLightbox(1);
+      } else if (e.key === " ") {
+        e.preventDefault();
+        if (lightboxPhoto) toggleSelect(lightboxPhoto.id);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [lightboxPhoto, navigateLightbox, toggleSelect]);
 
   async function loadGallery(options?: {
     targetSlug?: string;
@@ -134,7 +249,7 @@ export default function HomePage() {
       const endIdx = Math.min(pag.page * pag.limit, pag.total_photos);
       setSearchInfo(
         pag.total_photos > 0
-          ? `Hiển thị ảnh ${startIdx}–${endIdx} / ${pag.total_photos.toLocaleString()} ảnh (Trang ${pag.page}/${pag.total_pages})`
+          ? `Hiển thị ${startIdx}–${endIdx} / ${pag.total_photos.toLocaleString("vi-VN")} ảnh (Trang ${pag.page}/${pag.total_pages})`
           : "Chưa có ảnh trong giải đấu này"
       );
 
@@ -148,6 +263,8 @@ export default function HomePage() {
       if (options?.scrollToGrid && galleryTopRef.current) {
         galleryTopRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
       }
+    } catch {
+      toast.error("Không thể tải thư viện ảnh. Vui lòng thử lại.");
     } finally {
       setLoadingPage(false);
     }
@@ -207,7 +324,6 @@ export default function HomePage() {
     if (!consentChecked) return;
     setCameraError(null);
 
-    // Nếu trình duyệt không hỗ trợ getUserMedia (VD: HTTP LAN trên iOS), mở thẳng camera trước qua input capture="user"
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       mobileCameraInputRef.current?.click();
       return;
@@ -227,8 +343,9 @@ export default function HomePage() {
         }
       }, 60);
     } catch {
-      // Fallback sang input camera gốc của điện thoại nếu quyền webcam bị từ chối
-      setCameraError("Không mở được camera trực tiếp trên trình duyệt — đang chuyển sang máy ảnh thiết bị...");
+      setCameraError(
+        "Không mở được camera trực tiếp trên trình duyệt — đang chuyển sang máy ảnh thiết bị..."
+      );
       mobileCameraInputRef.current?.click();
     }
   }
@@ -242,29 +359,63 @@ export default function HomePage() {
     if (!event || !consentChecked) return;
     setSearching(true);
     setPossiblePhotos([]);
-    setSearchInfo("Đang quét khuôn mặt Selfie & đối chiếu trên toàn bộ dataset...");
+    setSearchInfo("Đang nén ảnh Selfie & quét khuôn mặt AI trên toàn bộ sự kiện...");
     try {
+      const optimizedBlob = await compressSelfieBlob(blob);
       const fd = new FormData();
       fd.append("event_id", event.id);
       fd.append("consent_accepted", "true");
-      fd.append("file", new File([blob], filename, { type: blob.type || "image/jpeg" }));
+      fd.append(
+        "file",
+        new File([optimizedBlob], filename, { type: optimizedBlob.type || "image/jpeg" })
+      );
 
       const res = await fetch("/api/search/selfie-upload", {
         method: "POST",
         body: fd,
       });
-      const data = await res.json();
+      const rawText = await res.text();
+      let data: {
+        error?: string;
+        latency_ms?: number;
+        photos?: PhotoItem[];
+        possible_matches?: PhotoItem[];
+      } = {};
+      if (rawText) {
+        try {
+          data = JSON.parse(rawText);
+        } catch {
+          const msg = `Máy chủ trả về phản hồi không hợp lệ (HTTP ${res.status}). Vui lòng thử lại.`;
+          setSearchInfo(msg);
+          toast.error(msg);
+          return;
+        }
+      }
       if (!res.ok) {
-        setSearchInfo(`⚠️ ${data.error ?? "Không thể tìm kiếm khuôn mặt"}`);
+        const msg = data.error ?? `Không thể tìm kiếm khuôn mặt (HTTP ${res.status})`;
+        setSearchInfo(msg);
+        toast.error(msg);
         return;
       }
+      const matchedCount = data.photos?.length ?? 0;
+      const possibleCount = data.possible_matches?.length ?? 0;
       setPhotos(data.photos ?? []);
       setPossiblePhotos(data.possible_matches ?? []);
       setIsSearchMode(true);
       setSearchInfo(
-        `✅ Quét Selfie AI hoàn tất (${data.latency_ms} ms): khớp ${data.photos?.length ?? 0} ảnh chính` +
-          (data.possible_matches?.length ? ` + ${data.possible_matches.length} ảnh có thể là bạn` : "")
+        `Quét Selfie AI hoàn tất (${data.latency_ms ?? 0} ms): khớp ${matchedCount} ảnh chính` +
+          (possibleCount ? ` + ${possibleCount} ảnh có thể là bạn` : "")
       );
+      if (matchedCount + possibleCount > 0) {
+        toast.success(`Tìm thấy ${matchedCount + possibleCount} ảnh của bạn!`);
+        galleryTopRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      } else {
+        toast.info("Chưa tìm thấy ảnh khớp khuôn mặt này. Hãy thử ảnh rõ sáng hơn.");
+      }
+    } catch {
+      const msg = "Không thể kết nối đến máy chủ tìm kiếm khuôn mặt. Vui lòng thử lại.";
+      setSearchInfo(msg);
+      toast.error(msg);
     } finally {
       setSearching(false);
     }
@@ -289,7 +440,7 @@ export default function HomePage() {
         }
       },
       "image/jpeg",
-      0.92
+      0.88
     );
   }
 
@@ -303,16 +454,29 @@ export default function HomePage() {
         `/api/search/bib?event_id=${event.id}&bib=${encodeURIComponent(bibQuery.trim())}`
       );
       const data = await res.json();
-      setPhotos(
-        (data.photos ?? []).map((p: { asset_id: string; preview_url: string }) => ({
+      if (!res.ok) {
+        toast.error(data.error ?? "Không thể tìm theo số Bib");
+        return;
+      }
+      const matched = (data.photos ?? []).map(
+        (p: { asset_id: string; preview_url: string; thumb_url?: string }) => ({
           id: p.asset_id,
           preview_url: p.preview_url,
-        }))
+          thumb_url: p.thumb_url,
+        })
       );
+      setPhotos(matched);
       setIsSearchMode(true);
       setSearchInfo(
-        `Tìm Bib #${bibQuery.trim()}: ${data.count ?? 0} ảnh (${data.latency_ms ?? 0} ms)`
+        `Kết quả Bib #${bibQuery.trim()}: ${data.count ?? 0} ảnh (${data.latency_ms ?? 0} ms)`
       );
+      if (matched.length > 0) {
+        toast.success(`Tìm thấy ${matched.length} ảnh cho số Bib #${bibQuery.trim()}`);
+      } else {
+        toast.info(`Không tìm thấy ảnh cho Bib #${bibQuery.trim()}. Hãy thử tìm bằng Selfie AI.`);
+      }
+    } catch {
+      toast.error("Lỗi kết nối khi tìm theo số Bib.");
     } finally {
       setSearching(false);
     }
@@ -325,40 +489,65 @@ export default function HomePage() {
     e.target.value = "";
   }
 
-  function toggleSelect(id: string) {
-    setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-    );
+  function handleSelectAllVisible() {
+    const ids = allVisiblePhotos.map((p) => p.id);
+    if (ids.length === 0) return;
+    const allSelected = ids.every((id) => selectedIds.includes(id));
+    if (allSelected) {
+      setSelectedIds((prev) => prev.filter((id) => !ids.includes(id)));
+      toast.info("Đã bỏ chọn tất cả ảnh trong danh sách này.");
+    } else {
+      setSelectedIds((prev) => Array.from(new Set([...prev, ...ids])));
+      toast.success(`Đã chọn ${ids.length} ảnh.`);
+    }
   }
 
   async function handleCreateOrder(orderType: "single_pack" | "combo_all" | "free_gift") {
     if (!event || selectedIds.length === 0) return;
     const isFree = event.pricing_mode === "free";
-    const res = await fetch("/api/orders", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        event_id: event.id,
-        order_type: isFree ? "free_gift" : orderType,
-        asset_ids: selectedIds,
-        customer_email: email || undefined,
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      alert(data.error ?? "Không thể tạo đơn hàng");
+    if (!isFree && !email.trim()) {
+      setCheckoutOpen(true);
+      setOrder(null);
       return;
     }
-    setOrder({
-      orderCode: data.order.order_code,
-      amountVnd: data.order.total_amount_vnd,
-      accessToken: data.access_token,
-      qrImageUrl: data.vietqr?.qr_image_url ?? null,
-      paid: data.order.status === "paid",
-      isFree: Boolean(data.is_free),
-      assetIds: [...selectedIds],
-    });
-    setCheckoutOpen(true);
+
+    setCreatingOrder(true);
+    try {
+      const res = await fetch("/api/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          event_id: event.id,
+          order_type: isFree ? "free_gift" : orderType,
+          asset_ids: selectedIds,
+          customer_email: email.trim() || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error ?? "Không thể tạo đơn hàng");
+        return;
+      }
+      setOrder({
+        orderCode: data.order.order_code,
+        amountVnd: data.order.total_amount_vnd,
+        accessToken: data.access_token,
+        qrImageUrl: data.vietqr?.qr_image_url ?? null,
+        paid: data.order.status === "paid",
+        isFree: Boolean(data.is_free),
+        assetIds: [...selectedIds],
+      });
+      setCheckoutOpen(true);
+      toast.success(
+        data.is_free
+          ? "Ảnh gốc miễn phí của bạn đã sẵn sàng tải về!"
+          : `Đã tạo mã VietQR cho đơn ${data.order.order_code}`
+      );
+    } catch {
+      toast.error("Lỗi kết nối khi tạo đơn hàng.");
+    } finally {
+      setCreatingOrder(false);
+    }
   }
 
   async function handleSimulateVietQrPaid() {
@@ -377,19 +566,38 @@ export default function HomePage() {
     });
     if (res.ok) {
       setOrder({ ...order, paid: true });
+      toast.success("Thanh toán thành công! Đã mở khóa ảnh gốc.");
+    } else {
+      toast.error("Không thể xác nhận webhook thanh toán.");
     }
   }
 
   async function handleDownloadOriginal(assetId: string) {
     if (!order) return;
-    const res = await fetch(
-      `/api/orders/${order.orderCode}/download/${assetId}?token=${order.accessToken}`
-    );
-    const data = await res.json();
-    if (res.ok && data.download_url) {
-      window.open(data.download_url, "_blank");
-    } else {
-      alert(data.error ?? "Không thể tải ảnh gốc");
+    setDownloadingId(assetId);
+    try {
+      const res = await fetch(
+        `/api/orders/${order.orderCode}/download/${assetId}?token=${order.accessToken}`
+      );
+      const data = await res.json();
+      if (res.ok && data.download_url) {
+        window.open(data.download_url, "_blank");
+      } else {
+        toast.error(data.error ?? "Không thể tải ảnh gốc");
+      }
+    } catch {
+      toast.error("Lỗi mạng khi lấy link tải ảnh gốc.");
+    } finally {
+      setDownloadingId(null);
+    }
+  }
+
+  async function copyText(text: string, label: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success(`Đã sao chép ${label}`);
+    } catch {
+      toast.error("Trình duyệt không hỗ trợ sao chép nhanh.");
     }
   }
 
@@ -399,41 +607,62 @@ export default function HomePage() {
     return (
       <div
         key={p.id}
+        role="button"
+        tabIndex={0}
+        aria-pressed={isSelected}
+        aria-label={isSelected ? "Bỏ chọn ảnh này" : "Chọn ảnh này"}
         onClick={() => toggleSelect(p.id)}
-        className={`group relative mb-3 break-inside-avoid cursor-pointer overflow-hidden rounded-xl border-2 bg-slate-100 shadow-sm transition hover:shadow-md ${
-          isSelected ? "border-brand-amber ring-2 ring-amber-200" : "border-slate-200 hover:border-slate-300"
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            toggleSelect(p.id);
+          }
+        }}
+        className={`group relative mb-3 break-inside-avoid cursor-pointer overflow-hidden rounded-2xl border-2 bg-slate-100 shadow-xs transition duration-200 hover:shadow-md ${
+          isSelected
+            ? "border-brand-amber ring-2 ring-amber-300/70"
+            : "border-slate-200/80 hover:border-slate-300"
         }`}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={displaySrc}
-          alt="Media4Sport Preview"
+          alt="Ảnh sự kiện Media4Sport (có watermark)"
           loading="lazy"
+          decoding="async"
           className="block h-auto w-full object-contain transition duration-300 group-hover:scale-[1.02]"
         />
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-12 bg-gradient-to-b from-black/35 to-transparent" />
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-14 bg-gradient-to-b from-black/40 to-transparent" />
+
+        {/* Nút xem lớn Lightbox (touch target 36px+) */}
         <button
           type="button"
           title="Xem ảnh lớn"
+          aria-label="Xem ảnh lớn"
           onClick={(e) => {
             e.stopPropagation();
             setLightboxPhoto(p);
           }}
-          className="absolute left-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-black/65 text-white shadow backdrop-blur-sm transition hover:bg-black/85"
+          className="absolute left-2 top-2 flex h-9 w-9 items-center justify-center rounded-full bg-black/60 text-white shadow backdrop-blur-sm transition hover:bg-black/85 active:scale-95"
         >
-          <Eye className="h-3.5 w-3.5" />
+          <Eye className="h-4 w-4" />
         </button>
+
+        {/* Nút chọn nhanh */}
         <div className="absolute right-2 top-2">
           <span
-            className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold shadow ${
-              isSelected ? "bg-brand-amber text-white" : "bg-white/95 text-slate-700"
+            className={`flex h-8 w-8 items-center justify-center rounded-full text-sm font-bold shadow transition ${
+              isSelected
+                ? "scale-105 bg-brand-amber text-white"
+                : "bg-white/95 text-slate-700 group-hover:bg-white"
             }`}
           >
-            {isSelected ? <Check className="h-3.5 w-3.5" /> : "+"}
+            {isSelected ? <Check className="h-4 w-4 stroke-[2.5]" /> : "+"}
           </span>
         </div>
+
         {p.similarity !== undefined && (
-          <span className="absolute bottom-2 left-2 rounded-md bg-black/75 px-2 py-0.5 text-[10px] font-semibold text-emerald-300 backdrop-blur-sm">
+          <span className="absolute bottom-2 left-2 rounded-full bg-slate-950/75 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300 backdrop-blur-sm">
             Khớp {(p.similarity * 100).toFixed(0)}%
           </span>
         )}
@@ -442,34 +671,46 @@ export default function HomePage() {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col bg-white pb-24 shadow-sm sm:max-w-3xl">
-      <header className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white px-4 py-2.5">
-        <Link href="/" className="flex items-center">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/logo-media4sport.png"
-            alt="Media4Sport.com"
-            className="h-9 w-auto object-contain"
-          />
-        </Link>
-        <div className="flex items-center gap-2 text-xs">
-          <Link
-            href="/admin"
-            className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 font-medium text-brand-navy hover:bg-slate-100"
-          >
-            <Wrench className="h-3 w-3" /> Admin
+    <div className="flex min-h-screen flex-col bg-[#f4f7fa]">
+      {/* Sticky Full-Width Header */}
+      <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-2.5 sm:px-6">
+          <Link href="/" className="flex items-center gap-2.5">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/logo-media4sport.png"
+              alt="Media4Sport.com"
+              className="h-9 w-auto object-contain"
+            />
           </Link>
+          <div className="flex items-center gap-2 text-xs">
+            <Link
+              href="/takedown"
+              className="hidden items-center gap-1 rounded-full px-3 py-2 font-medium text-slate-600 transition hover:bg-slate-100 hover:text-brand-navy sm:inline-flex"
+            >
+              <Flag className="h-3.5 w-3.5" /> Gỡ ảnh
+            </Link>
+            <Link
+              href="/admin"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3.5 py-1.5 font-semibold text-brand-navy transition hover:border-slate-300 hover:bg-slate-100"
+            >
+              <Wrench className="h-3.5 w-3.5" /> Admin
+            </Link>
+          </div>
         </div>
       </header>
 
-      <section className="flex flex-1 flex-col gap-5 px-4 py-5">
-        {/* Danh sách giải đấu có hình thumbnail */}
-        {eventsList.length > 0 && (
-          <div className="space-y-2">
-            <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-              Giải đấu đang mở ({eventsList.length})
+      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 px-4 py-5 pb-28 sm:px-6">
+        {/* Horizontal Event Switcher Carousel */}
+        {eventsList.length > 1 && (
+          <section aria-label="Danh sách giải đấu" className="space-y-2">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                Giải đấu đang mở ({eventsList.length})
+              </h2>
+              <span className="text-[11px] text-slate-400 sm:hidden">Vuốt ngang để chọn →</span>
             </div>
-            <div className="flex gap-3 overflow-x-auto pb-1">
+            <div className="no-scrollbar flex snap-x snap-mandatory gap-3 overflow-x-auto pb-1">
               {eventsList.map((ev) => {
                 const isActive = ev.slug === event?.slug;
                 return (
@@ -484,28 +725,30 @@ export default function HomePage() {
                         resetSelection: true,
                       })
                     }
-                    className={`flex w-52 shrink-0 flex-col overflow-hidden rounded-xl border-2 text-left transition ${
+                    className={`group flex w-56 shrink-0 snap-start flex-col overflow-hidden rounded-2xl border-2 text-left transition ${
                       isActive
-                        ? "border-brand-navy bg-slate-50 shadow-sm"
-                        : "border-slate-200 bg-white hover:border-slate-300"
+                        ? "border-brand-navy bg-white shadow-md ring-2 ring-brand-navy/10"
+                        : "border-slate-200/80 bg-white hover:border-slate-300 hover:shadow-xs"
                     }`}
                   >
-                    <div className="relative h-24 w-full bg-slate-100">
+                    <div className="relative h-24 w-full overflow-hidden bg-slate-100">
                       {ev.cover_preview_url ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
                           src={ev.cover_preview_url}
                           alt={ev.name}
-                          className="h-full w-full object-cover object-[50%_20%]"
+                          loading="lazy"
+                          decoding="async"
+                          className="h-full w-full object-cover object-[50%_20%] transition duration-300 group-hover:scale-105"
                         />
                       ) : (
                         <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-slate-400">
                           <ImageIcon className="h-5 w-5" />
-                          <span className="text-[10px]">Chưa có ảnh</span>
+                          <span className="text-[10px]">Chưa có ảnh bìa</span>
                         </div>
                       )}
                       <span
-                        className={`absolute left-1.5 top-1.5 rounded-full px-2 py-0.5 text-[10px] font-bold shadow ${
+                        className={`absolute left-2 top-2 rounded-full px-2 py-0.5 text-[10px] font-bold shadow ${
                           ev.pricing_mode === "free"
                             ? "bg-emerald-600 text-white"
                             : "bg-brand-navy/90 text-white"
@@ -513,157 +756,244 @@ export default function HomePage() {
                       >
                         {ev.pricing_mode === "free"
                           ? "Miễn phí"
-                          : `${ev.single_photo_price_vnd.toLocaleString()}đ/ảnh`}
+                          : `${ev.single_photo_price_vnd.toLocaleString("vi-VN")}đ`}
                       </span>
+                      {ev.live_ingest_enabled && (
+                        <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-bold text-white shadow">
+                          <Radio className="h-2.5 w-2.5 animate-pulse" /> LIVE
+                        </span>
+                      )}
                     </div>
-                    <div className="p-2">
-                      <div className="line-clamp-1 text-xs font-bold text-brand-navy">
+                    <div className="p-2.5">
+                      <div className="line-clamp-1 text-xs font-bold text-slate-900">
                         {ev.name}
                       </div>
-                      <div className="text-[11px] text-slate-500">
-                        {ev.photo_count ?? 0} ảnh
+                      <div className="mt-0.5 text-[11px] text-slate-500">
+                        {(ev.photo_count ?? 0).toLocaleString("vi-VN")} ảnh
                       </div>
                     </div>
                   </button>
                 );
               })}
             </div>
-          </div>
+          </section>
         )}
 
-        <div className="space-y-1.5 text-center">
-          <h1 className="text-xl font-bold text-brand-navy">
-            {event?.name ?? "Media4Sport — Ảnh Thể thao AI"}
-          </h1>
-          {event?.pricing_mode === "free" ? (
-            <p className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">
-              <Gift className="h-3.5 w-3.5" /> Tặng miễn phí cho Vận động viên — Tải ảnh gốc 0đ
-            </p>
-          ) : (
-            <p className="text-xs text-slate-600">
-              Ảnh lẻ {(event?.single_photo_price_vnd ?? 39000).toLocaleString()}đ • Combo trọn bộ{" "}
-              {(event?.combo_all_price_vnd ?? 249000).toLocaleString()}đ
-            </p>
-          )}
-        </div>
+        {/* Event Hero & Dual AI Search Card */}
+        <section className="overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-sm">
+          {/* Athletic Hero Header */}
+          <div className="relative overflow-hidden bg-gradient-to-br from-brand-navy via-brand-blue to-slate-900 px-5 py-6 text-white sm:px-8 sm:py-7">
+            {event?.cover_preview_url && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={event.cover_preview_url}
+                alt=""
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-20 mix-blend-luminosity"
+              />
+            )}
+            <div className="relative z-10 flex flex-col items-center gap-2.5 text-center">
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {event?.live_ingest_enabled && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-red-500/90 px-2.5 py-0.5 text-[11px] font-bold text-white shadow">
+                    <Radio className="h-3 w-3 animate-pulse" /> Đang cập nhật trực tiếp
+                  </span>
+                )}
+                {event?.pricing_mode === "free" ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-3 py-0.5 text-xs font-semibold text-emerald-200 ring-1 ring-emerald-400/40">
+                    <Gift className="h-3.5 w-3.5" /> Tặng miễn phí cho VĐV — Tải ảnh gốc 0đ
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-0.5 text-xs font-medium text-slate-100 ring-1 ring-white/20">
+                    Ảnh lẻ {(event?.single_photo_price_vnd ?? 39000).toLocaleString("vi-VN")}đ • Combo trọn bộ{" "}
+                    {(event?.combo_all_price_vnd ?? 249000).toLocaleString("vi-VN")}đ
+                  </span>
+                )}
+              </div>
 
-        {/* Dual Search Box (tự động ẩn tab Bib/Selfie theo cấu hình sự kiện v1.5) */}
-        {(event?.enable_face_search !== false || event?.enable_bib_search !== false) && (
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-          <div
-            className={`grid gap-1 rounded-lg bg-slate-200 p-1 text-xs font-semibold ${
-              event?.enable_face_search !== false && event?.enable_bib_search !== false
-                ? "grid-cols-2"
-                : "grid-cols-1"
-            }`}
-          >
-            {event?.enable_face_search !== false && (
-              <button
-                type="button"
-                onClick={() => setTab("selfie")}
-                className={`rounded-md py-2 transition ${
-                  tab === "selfie" ? "bg-white text-brand-navy shadow-sm" : "text-slate-600"
-                }`}
-              >
-                Tìm bằng Selfie AI
-              </button>
-            )}
-            {event?.enable_bib_search !== false && (
-              <button
-                type="button"
-                onClick={() => setTab("bib")}
-                className={`rounded-md py-2 transition ${
-                  tab === "bib" ? "bg-white text-brand-navy shadow-sm" : "text-slate-600"
-                }`}
-              >
-                Tìm theo Số Bib
-              </button>
-            )}
+              <h1 className="max-w-2xl text-xl font-extrabold tracking-tight text-white sm:text-2xl">
+                {event?.name ?? "Media4Sport — Tìm Ảnh Thể thao AI"}
+              </h1>
+
+              <p className="max-w-xl text-xs text-slate-200/90 sm:text-sm">
+                Tìm lại khoảnh khắc thi đấu của bạn chỉ trong 1 giây bằng Khuôn mặt Selfie AI hoặc Số Bib.
+              </p>
+            </div>
           </div>
 
-          {tab === "bib" && event?.enable_bib_search !== false ? (
-            <form onSubmit={handleBibSearch} className="mt-3 flex gap-2">
-              <input
-                value={bibQuery}
-                onChange={(e) => setBibQuery(e.target.value.toUpperCase())}
-                placeholder="Nhập số Bib (VD: 1042)..."
-                className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-              />
-              <button
-                type="submit"
-                disabled={searching}
-                className="inline-flex items-center gap-1 rounded-lg bg-brand-navy px-4 py-2 text-sm font-semibold text-white"
+          {/* Dual Search Box */}
+          {(event?.enable_face_search !== false || event?.enable_bib_search !== false) && (
+            <div className="mx-auto max-w-2xl p-4 sm:p-6">
+              <div
+                role="tablist"
+                aria-label="Phương thức tìm ảnh"
+                className={`grid gap-1.5 rounded-2xl bg-slate-100 p-1.5 text-xs font-bold ${
+                  event?.enable_face_search !== false && event?.enable_bib_search !== false
+                    ? "grid-cols-2"
+                    : "grid-cols-1"
+                }`}
               >
-                <Search className="h-4 w-4" /> Tìm
-              </button>
-            </form>
-          ) : (
-            <div className="mt-3 space-y-3">
-              <label className="flex items-start gap-2 rounded-lg border border-slate-200 bg-white p-2.5 text-xs text-slate-700">
-                <input
-                  type="checkbox"
-                  checked={consentChecked}
-                  onChange={(e) => setConsentChecked(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 accent-brand-navy"
-                />
-                <span>
-                  Tôi đồng ý xử lý khuôn mặt tạm thời để tìm ảnh trong giải này (tự xóa sau 24h theo{" "}
-                  <strong>Nghị định 13/2023/NĐ-CP</strong>).
-                </span>
-              </label>
+                {event?.enable_face_search !== false && (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === "selfie"}
+                    onClick={() => setTab("selfie")}
+                    className={`flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 transition ${
+                      tab === "selfie"
+                        ? "bg-white text-brand-navy shadow-sm"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    <Sparkles className="h-3.5 w-3.5 text-brand-amber" />
+                    Tìm bằng Selfie AI
+                  </button>
+                )}
+                {event?.enable_bib_search !== false && (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === "bib"}
+                    onClick={() => setTab("bib")}
+                    className={`flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 transition ${
+                      tab === "bib"
+                        ? "bg-white text-brand-navy shadow-sm"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    <Search className="h-3.5 w-3.5 text-brand-accent" />
+                    Tìm theo Số Bib
+                  </button>
+                )}
+              </div>
 
-              {/* 2 nút: Chụp Selfie trực tiếp bằng Camera + Chọn ảnh từ thư viện */}
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <button
-                  type="button"
-                  disabled={!consentChecked || searching}
-                  onClick={openLiveCamera}
-                  className="inline-flex items-center justify-center gap-2 rounded-lg bg-brand-navy py-2.5 text-sm font-semibold text-white hover:bg-brand-blue disabled:cursor-not-allowed disabled:opacity-45"
-                >
-                  <Camera className="h-4 w-4 text-brand-amber" />
-                  {searching ? "Đang quét AI..." : "Chụp ảnh Selfie ngay"}
-                </button>
-
-                <label
-                  className={`inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-brand-accent bg-white py-2.5 text-sm font-semibold text-brand-navy ${
-                    !consentChecked || searching ? "pointer-events-none opacity-45" : "hover:bg-slate-50"
-                  }`}
-                >
-                  <ImageIcon className="h-4 w-4 text-brand-accent" />
-                  Chọn ảnh từ thư viện
+              {tab === "bib" && event?.enable_bib_search !== false ? (
+                <form onSubmit={handleBibSearch} className="mt-4 flex gap-2">
                   <input
+                    value={bibQuery}
+                    onChange={(e) => setBibQuery(e.target.value.toUpperCase())}
+                    placeholder="Nhập số Bib của bạn (VD: 1042, A8383)..."
+                    aria-label="Nhập số Bib"
+                    className="min-h-[46px] flex-1 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold tracking-wide text-slate-900 placeholder:font-normal placeholder:text-slate-400"
+                  />
+                  <button
+                    type="submit"
+                    disabled={searching || !bibQuery.trim()}
+                    className="inline-flex min-h-[46px] items-center gap-2 rounded-xl bg-brand-navy px-5 py-2.5 text-sm font-bold text-white shadow-xs transition hover:bg-brand-blue disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {searching ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Search className="h-4 w-4" />
+                    )}
+                    Tìm
+                  </button>
+                </form>
+              ) : (
+                <div className="mt-4 space-y-3.5">
+                  <label
+                    className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-3.5 text-xs transition ${
+                      consentChecked
+                        ? "border-emerald-200 bg-emerald-50/50 text-slate-800"
+                        : "border-amber-200 bg-amber-50/40 text-slate-700 hover:border-amber-300"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={consentChecked}
+                      onChange={(e) => setConsentChecked(e.target.checked)}
+                      className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer rounded accent-brand-navy"
+                    />
+                    <span className="leading-relaxed">
+                      Tôi đồng ý xử lý khuôn mặt tạm thời trên RAM để tìm ảnh trong giải đấu này (không lưu trữ ảnh Selfie, tự hủy theo{" "}
+                      <strong className="font-semibold text-brand-navy">Nghị định 13/2023/NĐ-CP</strong>).
+                    </span>
+                  </label>
+
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <button
+                      type="button"
+                      disabled={!consentChecked || searching}
+                      onClick={openLiveCamera}
+                      className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-brand-navy px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-brand-blue active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45"
+                    >
+                      {searching ? (
+                        <Loader2 className="h-4 w-4 animate-spin text-brand-amber" />
+                      ) : (
+                        <Camera className="h-4 w-4 text-brand-amber" />
+                      )}
+                      {searching ? "Đang quét AI..." : "Chụp ảnh Selfie ngay"}
+                    </button>
+
+                    <label
+                      className={`inline-flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-brand-navy/20 bg-white px-4 py-3 text-sm font-bold text-brand-navy transition ${
+                        !consentChecked || searching
+                          ? "pointer-events-none opacity-45"
+                          : "hover:border-brand-navy/40 hover:bg-slate-50 active:scale-[0.99]"
+                      }`}
+                    >
+                      <ImageIcon className="h-4 w-4 text-brand-accent" />
+                      Chọn ảnh từ thư viện
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleSelfieFile}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+
+                  <input
+                    ref={mobileCameraInputRef}
                     type="file"
                     accept="image/*"
+                    capture="user"
                     onChange={handleSelfieFile}
                     className="hidden"
                   />
-                </label>
-              </div>
 
-              {/* Hidden mobile front-camera fallback (capture="user") */}
-              <input
-                ref={mobileCameraInputRef}
-                type="file"
-                accept="image/*"
-                capture="user"
-                onChange={handleSelfieFile}
-                className="hidden"
-              />
-
-              {cameraError && <p className="text-xs text-amber-700">{cameraError}</p>}
+                  {cameraError && (
+                    <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                      {cameraError}
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
           )}
-        </div>
-        )}
+        </section>
 
-        {/* Status Bar & Page Size Selector */}
+        {/* Gallery Status Bar & Actions */}
         <div
           ref={galleryTopRef}
-          className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600"
+          className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-slate-200/80 bg-white px-4 py-3 text-xs text-slate-600 shadow-xs"
         >
-          <span className="font-medium">{searchInfo}</span>
-          <div className="flex items-center gap-3">
-            {!isSearchMode && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold text-slate-800">{searchInfo}</span>
+            {isSearchMode && (
+              <button
+                type="button"
+                onClick={() => loadGallery({ targetPage: 1, updateUrl: true })}
+                className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-brand-navy transition hover:bg-slate-200"
+              >
+                <RotateCcw className="h-3 w-3" /> Xem toàn bộ ảnh
+              </button>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            {isSearchMode && allVisiblePhotos.length > 0 && (
+              <button
+                type="button"
+                onClick={handleSelectAllVisible}
+                className="inline-flex items-center gap-1 rounded-lg border border-brand-amber/40 bg-amber-50 px-2.5 py-1.5 text-xs font-bold text-amber-900 transition hover:bg-amber-100"
+              >
+                <CheckCheck className="h-3.5 w-3.5" />
+                Chọn tất cả ({allVisiblePhotos.length})
+              </button>
+            )}
+
+            {!isSearchMode && totalPhotos > 0 && (
               <label className="inline-flex items-center gap-1.5 text-slate-500">
                 <span>Hiển thị:</span>
                 <select
@@ -676,7 +1006,7 @@ export default function HomePage() {
                       updateUrl: true,
                     });
                   }}
-                  className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-brand-navy"
+                  className="min-h-[34px] rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-brand-navy"
                 >
                   <option value={60}>60 / trang</option>
                   <option value={100}>100 / trang</option>
@@ -684,28 +1014,57 @@ export default function HomePage() {
                 </select>
               </label>
             )}
-            <button
-              type="button"
-              onClick={() => loadGallery({ targetPage: 1, updateUrl: true })}
-              className="font-medium text-brand-accent hover:underline"
-            >
-              Xem tất cả ảnh
-            </button>
           </div>
         </div>
 
-        {/* Primary Photo Masonry Grid (Giữ nguyên tỷ lệ gốc cho cả ảnh dọc & ảnh ngang) */}
-        <div
-          className={`columns-2 gap-3 transition-opacity sm:columns-3 ${
-            loadingPage ? "opacity-50" : "opacity-100"
-          }`}
-        >
-          {photos.map((p) => renderPhotoCard(p))}
-        </div>
+        {/* Masonry Gallery / Skeleton / Empty State */}
+        {loadingPage || searching ? (
+          <div
+            aria-label="Đang tải thư viện ảnh"
+            className="columns-2 gap-3 sm:columns-3 lg:columns-4"
+          >
+            {SKELETON_HEIGHTS.map((h, i) => (
+              <div
+                key={i}
+                className={`mb-3 w-full break-inside-avoid animate-pulse rounded-2xl bg-slate-200/80 ${h}`}
+              />
+            ))}
+          </div>
+        ) : photos.length === 0 && possiblePhotos.length === 0 ? (
+          <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center">
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
+              <ImageIcon className="h-7 w-7" />
+            </div>
+            <h3 className="mt-4 text-base font-bold text-slate-900">
+              {isSearchMode ? "Chưa tìm thấy ảnh phù hợp" : "Sự kiện chưa có ảnh nào"}
+            </h3>
+            <p className="mt-1.5 max-w-md text-xs leading-relaxed text-slate-500">
+              {isSearchMode
+                ? "Mẹo: Hãy thử tải ảnh Selfie chính diện đủ sáng (không đeo kính râm/khẩu trang), hoặc kiểm tra lại số Bib."
+                : "Ban tổ chức đang đồng bộ ảnh lên hệ thống. Vui lòng quay lại sau ít phút."}
+            </p>
+            {isSearchMode && (
+              <button
+                type="button"
+                onClick={() => loadGallery({ targetPage: 1, updateUrl: true })}
+                className="mt-5 inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-brand-navy px-5 py-2.5 text-xs font-bold text-white transition hover:bg-brand-blue"
+              >
+                <RotateCcw className="h-3.5 w-3.5" /> Quay lại xem tất cả ảnh
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="columns-2 gap-3 sm:columns-3 lg:columns-4">
+            {photos.map((p) => renderPhotoCard(p))}
+          </div>
+        )}
 
-        {/* Pagination Bar (Chỉ hiển thị khi duyệt gallery sự kiện & có nhiều hơn 1 trang) */}
+        {/* Pagination Bar */}
         {!isSearchMode && totalPages > 1 && (
-          <div className="mt-2 flex flex-col items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:flex-row sm:justify-between">
+          <nav
+            aria-label="Phân trang thư viện ảnh"
+            className="flex flex-col items-center gap-3 rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-xs sm:flex-row sm:justify-between"
+          >
             <div className="flex flex-wrap items-center justify-center gap-1.5">
               <button
                 type="button"
@@ -713,9 +1072,9 @@ export default function HomePage() {
                 onClick={() =>
                   loadGallery({ targetPage: page - 1, updateUrl: true, scrollToGrid: true })
                 }
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-brand-navy hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-45"
+                className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-brand-navy hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
               >
-                <ChevronLeft className="h-3.5 w-3.5" /> Trước
+                <ChevronLeft className="h-4 w-4" /> Trước
               </button>
 
               {buildPageNumbers(page, totalPages).map((item, idx) =>
@@ -728,13 +1087,14 @@ export default function HomePage() {
                     key={item}
                     type="button"
                     disabled={loadingPage}
+                    aria-current={item === page ? "page" : undefined}
                     onClick={() =>
                       loadGallery({ targetPage: item, updateUrl: true, scrollToGrid: true })
                     }
-                    className={`min-w-[32px] rounded-lg px-2 py-1.5 text-xs font-bold transition ${
+                    className={`min-h-[38px] min-w-[38px] rounded-xl px-2.5 py-1.5 text-xs font-bold transition ${
                       item === page
                         ? "bg-brand-navy text-white shadow-sm"
-                        : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                        : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
                     }`}
                   >
                     {item}
@@ -748,15 +1108,14 @@ export default function HomePage() {
                 onClick={() =>
                   loadGallery({ targetPage: page + 1, updateUrl: true, scrollToGrid: true })
                 }
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-brand-navy hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-45"
+                className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-brand-navy hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
               >
-                Sau <ChevronRight className="h-3.5 w-3.5" />
+                Sau <ChevronRight className="h-4 w-4" />
               </button>
             </div>
 
-            {/* Nút lựa chọn số trang trực tiếp */}
             <label className="inline-flex items-center gap-2 text-xs text-slate-600">
-              <span>Chọn trang:</span>
+              <span>Đến trang:</span>
               <select
                 value={page}
                 disabled={loadingPage}
@@ -767,7 +1126,7 @@ export default function HomePage() {
                     scrollToGrid: true,
                   })
                 }
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-brand-navy"
+                className="min-h-[38px] rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-brand-navy"
               >
                 {Array.from({ length: totalPages }, (_, i) => i + 1).map((pNum) => (
                   <option key={pNum} value={pNum}>
@@ -776,55 +1135,120 @@ export default function HomePage() {
                 ))}
               </select>
             </label>
-          </div>
+          </nav>
         )}
 
-        {/* Possible Matches (0.35 - 0.42 similarity — góc nghiêng / đội mũ) */}
+        {/* Possible Matches (góc nghiêng / đội mũ) */}
         {possiblePhotos.length > 0 && (
-          <div className="mt-4 space-y-2 border-t border-slate-200 pt-4">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-600">
+          <section className="space-y-3 rounded-3xl border border-slate-200/80 bg-white p-4 shadow-xs sm:p-5">
+            <div className="flex items-center gap-2 text-xs font-bold text-slate-700">
               <UserCheck className="h-4 w-4 text-brand-accent" />
               <span>Có thể là bạn (góc nghiêng / ánh sáng yếu — {possiblePhotos.length} ảnh)</span>
             </div>
-            <div className="columns-2 gap-3 sm:columns-3">
+            <div className="columns-2 gap-3 sm:columns-3 lg:columns-4">
               {possiblePhotos.map((p) => renderPhotoCard(p))}
             </div>
-          </div>
+          </section>
         )}
-      </section>
+      </main>
 
-      {/* Lightbox xem ảnh preview lớn */}
+      {/* Lightbox xem ảnh lớn (hỗ trợ Prev/Next, Keyboard & Touch Swipe) */}
       {lightboxPhoto && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Xem trước ảnh lớn"
           onClick={() => setLightboxPhoto(null)}
-          className="fixed inset-0 z-40 flex items-center justify-center bg-black/85 p-4"
+          onTouchStart={(e) => {
+            touchStartXRef.current = e.touches[0]?.clientX ?? null;
+          }}
+          onTouchEnd={(e) => {
+            const startX = touchStartXRef.current;
+            const endX = e.changedTouches[0]?.clientX ?? null;
+            touchStartXRef.current = null;
+            if (startX !== null && endX !== null) {
+              const delta = endX - startX;
+              if (Math.abs(delta) > 48) {
+                navigateLightbox(delta < 0 ? 1 : -1);
+              }
+            }
+          }}
+          className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/90 p-3 backdrop-blur-sm sm:p-6"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-slate-900 shadow-2xl"
+            className="relative flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl bg-slate-900 shadow-2xl ring-1 ring-white/10"
           >
-            <div className="flex items-center justify-between border-b border-slate-800 px-4 py-2.5 text-xs text-slate-200">
-              <span>Xem trước ảnh (có Watermark)</span>
-              <button type="button" onClick={() => setLightboxPhoto(null)}>
-                <X className="h-5 w-5 text-slate-300 hover:text-white" />
+            <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3 text-xs text-slate-200">
+              <div className="flex items-center gap-2">
+                <span className="font-semibold">
+                  {lightboxIndex >= 0
+                    ? `Ảnh ${lightboxIndex + 1} / ${allVisiblePhotos.length}`
+                    : "Xem trước ảnh"}
+                </span>
+                {lightboxPhoto.similarity !== undefined && (
+                  <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
+                    Khớp {(lightboxPhoto.similarity * 100).toFixed(0)}%
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                aria-label="Đóng xem trước"
+                onClick={() => setLightboxPhoto(null)}
+                className="flex h-9 w-9 items-center justify-center rounded-full text-slate-300 transition hover:bg-slate-800 hover:text-white"
+              >
+                <X className="h-5 w-5" />
               </button>
             </div>
-            <div className="flex flex-1 items-center justify-center overflow-auto bg-black p-3">
+
+            <div className="relative flex flex-1 items-center justify-center overflow-hidden bg-black p-2 sm:p-4">
+              {allVisiblePhotos.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    aria-label="Ảnh trước"
+                    onClick={() => navigateLightbox(-1)}
+                    className="absolute left-2 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-sm transition hover:bg-black/85 sm:left-4"
+                  >
+                    <ChevronLeft className="h-6 w-6" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Ảnh tiếp theo"
+                    onClick={() => navigateLightbox(1)}
+                    className="absolute right-2 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-sm transition hover:bg-black/85 sm:right-4"
+                  >
+                    <ChevronRight className="h-6 w-6" />
+                  </button>
+                </>
+              )}
+
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={lightboxPhoto.preview_url}
-                alt="Xem trước ảnh lớn"
-                className="max-h-[75vh] max-w-full w-auto h-auto rounded object-contain"
+                alt="Xem trước ảnh lớn có Watermark"
+                fetchPriority="high"
+                className="max-h-[70vh] w-auto max-w-full rounded-lg object-contain"
               />
             </div>
-            <div className="flex items-center justify-between border-t border-slate-800 bg-slate-900 px-4 py-3">
-              <span className="text-xs text-slate-300">
-                Mã ảnh: <strong className="font-mono">{lightboxPhoto.id.slice(0, 8)}</strong>
-              </span>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 bg-slate-900 px-4 py-3">
+              <div className="flex items-center gap-3 text-xs text-slate-300">
+                <span>
+                  Mã ảnh: <strong className="font-mono text-white">{lightboxPhoto.id.slice(0, 8)}</strong>
+                </span>
+                <Link
+                  href={`/takedown?asset_id=${encodeURIComponent(lightboxPhoto.id)}`}
+                  className="inline-flex items-center gap-1 text-[11px] text-slate-400 transition hover:text-amber-300"
+                >
+                  <Flag className="h-3 w-3" /> Yêu cầu gỡ ảnh
+                </Link>
+              </div>
               <button
                 type="button"
                 onClick={() => toggleSelect(lightboxPhoto.id)}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold text-white ${
+                className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-5 py-2 text-xs font-bold text-white transition ${
                   selectedIds.includes(lightboxPhoto.id)
                     ? "bg-brand-amber hover:bg-amber-600"
                     : "bg-brand-navy hover:bg-brand-blue"
@@ -845,12 +1269,22 @@ export default function HomePage() {
 
       {/* Live Camera Capture Modal */}
       {cameraOpen && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/80 p-4">
-          <div className="w-full max-w-sm overflow-hidden rounded-2xl bg-slate-900 text-white shadow-2xl">
-            <div className="flex items-center justify-between px-4 py-3">
-              <span className="text-sm font-semibold">Chụp Selfie để quét AI</span>
-              <button type="button" onClick={closeLiveCamera}>
-                <X className="h-5 w-5 text-slate-300" />
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Chụp ảnh Selfie trực tiếp"
+          className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-sm"
+        >
+          <div className="w-full max-w-sm overflow-hidden rounded-3xl bg-slate-900 text-white shadow-2xl ring-1 ring-white/10">
+            <div className="flex items-center justify-between px-4 py-3.5">
+              <span className="text-sm font-bold">Chụp Selfie để quét AI</span>
+              <button
+                type="button"
+                aria-label="Đóng camera"
+                onClick={closeLiveCamera}
+                className="flex h-9 w-9 items-center justify-center rounded-full text-slate-300 hover:bg-slate-800"
+              >
+                <X className="h-5 w-5" />
               </button>
             </div>
             <div className="relative aspect-square w-full bg-black">
@@ -860,19 +1294,18 @@ export default function HomePage() {
                 muted
                 className="h-full w-full -scale-x-100 object-cover"
               />
-              {/* Khung oval hướng dẫn đặt khuôn mặt */}
               <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                <div className="h-56 w-44 rounded-full border-2 border-dashed border-amber-400/85" />
+                <div className="h-56 w-44 rounded-full border-2 border-dashed border-amber-400/90 shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]" />
               </div>
             </div>
-            <div className="space-y-2 p-4 text-center">
-              <p className="text-[11px] text-slate-300">
-                Đặt khuôn mặt vào giữa khung, đủ sáng — ảnh chỉ xử lý trên RAM và không lưu trữ.
+            <div className="space-y-3 p-4 text-center">
+              <p className="text-[11px] leading-relaxed text-slate-300">
+                Đặt khuôn mặt vào giữa khung oval, đủ ánh sáng — ảnh chỉ xử lý trên RAM và không lưu trữ.
               </p>
               <button
                 type="button"
                 onClick={handleCaptureAndScan}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-brand-amber py-3 text-sm font-bold text-white hover:bg-amber-600"
+                className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-brand-amber py-3 text-sm font-bold text-white shadow-md transition hover:bg-amber-600 active:scale-[0.99]"
               >
                 <Camera className="h-4 w-4" /> Chụp &amp; Quét Ảnh Trùng Ngay
               </button>
@@ -881,43 +1314,81 @@ export default function HomePage() {
         </div>
       )}
 
-      {/* Sticky Cart Bar */}
+      {/* Sticky Bottom Cart Bar (iOS Safe-Area Ready) */}
       {selectedIds.length > 0 && (() => {
         const isFreeEvent = event?.pricing_mode === "free";
         const singlePrice = event?.single_photo_price_vnd ?? 39000;
         const comboPrice = event?.combo_all_price_vnd ?? 249000;
         const rawTotal = selectedIds.length * singlePrice;
         const effectiveTotal = isFreeEvent ? 0 : Math.min(rawTotal, comboPrice);
-        const comboApplied = !isFreeEvent && rawTotal >= comboPrice;
+        const comboApplied = !isFreeEvent && rawTotal > comboPrice;
+        const savedAmount = comboApplied ? rawTotal - comboPrice : 0;
 
         return (
-          <div className="fixed bottom-0 left-0 right-0 z-20 border-t border-slate-200 bg-white px-4 py-3 shadow-lg">
-            <div className="mx-auto flex max-w-3xl items-center justify-between gap-2">
-              <div className="text-xs">
-                <div className="font-bold text-brand-navy">
-                  Đã chọn {selectedIds.length} ảnh
-                </div>
-                <div className={isFreeEvent ? "font-semibold text-emerald-700" : "text-slate-500"}>
-                  {isFreeEvent
-                    ? "Miễn phí (0đ)"
-                    : `${effectiveTotal.toLocaleString()}đ${comboApplied ? " (Áp trần Combo)" : ""}`}
+          <div className="pb-safe fixed bottom-0 left-0 right-0 z-20 border-t border-slate-200 bg-white/95 px-4 pt-3 shadow-[0_-8px_24px_rgba(15,23,42,0.08)] backdrop-blur-md">
+            <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  title="Bỏ chọn tất cả"
+                  aria-label="Bỏ chọn tất cả ảnh"
+                  onClick={() => setSelectedIds([])}
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-500 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+                <div className="text-xs">
+                  <div className="font-bold text-slate-900">
+                    Đã chọn {selectedIds.length} ảnh
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={
+                        isFreeEvent
+                          ? "font-bold text-emerald-700"
+                          : "font-bold text-brand-navy"
+                      }
+                    >
+                      {isFreeEvent
+                        ? "Miễn phí (0đ)"
+                        : `${effectiveTotal.toLocaleString("vi-VN")}đ`}
+                    </span>
+                    {savedAmount > 0 && (
+                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                        Trần Combo • Tiết kiệm {savedAmount.toLocaleString("vi-VN")}đ
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
+
               {isFreeEvent ? (
                 <button
                   type="button"
+                  disabled={creatingOrder}
                   onClick={() => handleCreateOrder("free_gift")}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-700 active:scale-[0.99] disabled:opacity-60"
                 >
-                  <Gift className="h-4 w-4" /> Nhận ảnh gốc miễn phí
+                  {creatingOrder ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Gift className="h-4 w-4" />
+                  )}
+                  Nhận ảnh gốc miễn phí
                 </button>
               ) : (
                 <button
                   type="button"
+                  disabled={creatingOrder}
                   onClick={() => handleCreateOrder("single_pack")}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-brand-navy px-4 py-2.5 text-xs font-semibold text-white hover:bg-brand-blue"
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-brand-navy px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-brand-blue active:scale-[0.99] disabled:opacity-60"
                 >
-                  <ShoppingCart className="h-4 w-4" /> Thanh toán VietQR
+                  {creatingOrder ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <ShoppingCart className="h-4 w-4" />
+                  )}
+                  Thanh toán VietQR
                 </button>
               )}
             </div>
@@ -926,80 +1397,155 @@ export default function HomePage() {
       })()}
 
       {/* VietQR Checkout & Free Gift Download Modal */}
-      {checkoutOpen && order && (
-        <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/60 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
-            <div className="flex items-center justify-between">
-              <h2 className="font-bold text-brand-navy">
-                {order.paid
-                  ? order.isFree
-                    ? "🎁 Ảnh gốc miễn phí đã sẵn sàng!"
-                    : "🎉 Thanh toán thành công!"
-                  : `Thanh toán VietQR — ${order.orderCode}`}
+      {checkoutOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Thanh toán và tải ảnh gốc"
+          className="fixed inset-0 z-30 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-xs"
+        >
+          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h2 className="text-base font-bold text-brand-navy">
+                {!order
+                  ? "Nhập thông tin nhận link tải ảnh"
+                  : order.paid
+                    ? order.isFree
+                      ? "Ảnh gốc miễn phí đã sẵn sàng!"
+                      : "Thanh toán thành công!"
+                    : `Thanh toán VietQR — ${order.orderCode}`}
               </h2>
-              <button type="button" onClick={() => setCheckoutOpen(false)}>
-                <X className="h-5 w-5 text-slate-400" />
+              <button
+                type="button"
+                aria-label="Đóng hộp thoại"
+                onClick={() => setCheckoutOpen(false)}
+                className="flex h-9 w-9 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-5 w-5" />
               </button>
             </div>
 
-            {!order.paid ? (
-              <div className="mt-4 space-y-3 text-center">
+            {!order ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleCreateOrder("single_pack");
+                }}
+                className="mt-4 space-y-4"
+              >
+                <p className="text-xs leading-relaxed text-slate-600">
+                  Vui lòng nhập Email để nhận mã đơn hàng &amp; link tải lại ảnh gốc chất lượng cao (hiệu lực 30 ngày).
+                </p>
+                <div>
+                  <label htmlFor="checkout-email" className="block text-xs font-semibold text-slate-700">
+                    Email nhận ảnh *
+                  </label>
+                  <input
+                    id="checkout-email"
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="vdv@example.com"
+                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={creatingOrder}
+                  className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-brand-navy py-2.5 text-sm font-bold text-white transition hover:bg-brand-blue disabled:opacity-60"
+                >
+                  {creatingOrder ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                  Tạo mã VietQR ngay ({selectedIds.length} ảnh)
+                </button>
+              </form>
+            ) : !order.paid ? (
+              <div className="mt-4 space-y-4 text-center">
                 {order.qrImageUrl && (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={order.qrImageUrl}
-                    alt="VietQR"
-                    className="mx-auto h-52 w-52 rounded-lg border border-slate-200 object-contain"
+                    alt="Mã thanh toán VietQR"
+                    className="mx-auto h-56 w-56 rounded-2xl border border-slate-200 bg-white p-2 object-contain shadow-xs"
                   />
                 )}
-                <p className="text-xs text-slate-600">
-                  Số tiền: <strong>{order.amountVnd.toLocaleString()}đ</strong> • Nội dung:{" "}
-                  <strong>{order.orderCode}</strong>
-                </p>
-                <input
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs"
-                  placeholder="Email nhận link tải lại"
-                />
-                <button
-                  type="button"
-                  onClick={handleSimulateVietQrPaid}
-                  className="w-full rounded-lg bg-emerald-600 py-2.5 text-xs font-semibold text-white hover:bg-emerald-700"
-                >
-                  ⚡ Giả lập Webhook VietQR Thành công (Chế độ Test Local)
-                </button>
+
+                <div className="space-y-2 rounded-2xl bg-slate-50 p-3.5 text-left text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-500">Số tiền cần chuyển:</span>
+                    <button
+                      type="button"
+                      onClick={() => copyText(String(order.amountVnd), "số tiền")}
+                      className="inline-flex items-center gap-1 font-bold text-brand-navy hover:text-brand-accent"
+                    >
+                      {order.amountVnd.toLocaleString("vi-VN")}đ <Copy className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-500">Nội dung chuyển khoản:</span>
+                    <button
+                      type="button"
+                      onClick={() => copyText(order.orderCode, "mã đơn hàng")}
+                      className="inline-flex items-center gap-1 font-mono font-bold text-brand-navy hover:text-brand-accent"
+                    >
+                      {order.orderCode} <Copy className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                {process.env.NODE_ENV !== "production" && (
+                  <button
+                    type="button"
+                    onClick={handleSimulateVietQrPaid}
+                    className="min-h-[44px] w-full rounded-xl bg-emerald-600 py-2.5 text-xs font-bold text-white transition hover:bg-emerald-700"
+                  >
+                    Giả lập Webhook VietQR Thành công (Chế độ Test)
+                  </button>
+                )}
               </div>
             ) : (
-              <div className="mt-4 space-y-2">
-                <p className="flex items-center gap-1.5 text-xs text-emerald-700">
-                  <ShieldCheck className="h-4 w-4" /> Đã mở khóa ảnh gốc không watermark (Signed URL 15 phút):
-                </p>
-                {order.assetIds.map((aid, idx) => (
-                  <button
-                    key={aid}
-                    type="button"
-                    onClick={() => handleDownloadOriginal(aid)}
-                    className="flex w-full items-center justify-between rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-brand-navy hover:bg-slate-50"
-                  >
-                    <span>Ảnh gốc #{idx + 1} ({aid.slice(0, 8)})</span>
-                    <span className="inline-flex items-center gap-1 text-brand-accent">
-                      <Download className="h-3.5 w-3.5" /> Tải gốc
-                    </span>
-                  </button>
-                ))}
+              <div className="mt-4 space-y-3">
+                <div className="flex items-center gap-2 rounded-xl bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-800">
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600" />
+                  <span>Đã mở khóa ảnh gốc không watermark (Signed URL 15 phút).</span>
+                </div>
+                <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
+                  {order.assetIds.map((aid, idx) => (
+                    <button
+                      key={aid}
+                      type="button"
+                      disabled={downloadingId === aid}
+                      onClick={() => handleDownloadOriginal(aid)}
+                      className="flex min-h-[44px] w-full items-center justify-between rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs font-semibold text-brand-navy transition hover:border-brand-accent/40 hover:bg-slate-50 disabled:opacity-60"
+                    >
+                      <span>
+                        Ảnh gốc #{idx + 1} <span className="font-mono text-slate-400">({aid.slice(0, 8)})</span>
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 text-brand-accent">
+                        {downloadingId === aid ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Download className="h-3.5 w-3.5" />
+                        )}
+                        Tải gốc
+                      </span>
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
           </div>
         </div>
       )}
 
-      <footer className="mt-auto flex items-center justify-between border-t border-slate-100 px-4 py-4 text-xs text-slate-500">
-        <span>© 2026 Media4Sport.com</span>
-        <Link href="/takedown" className="font-medium text-brand-accent hover:underline">
-          Yêu cầu gỡ / ẩn ảnh
-        </Link>
+      <footer className="mt-auto border-t border-slate-200/80 bg-white">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-4 text-xs text-slate-500 sm:px-6">
+          <span>© 2026 Media4Sport.com — Ảnh Thể thao AI</span>
+          <Link href="/takedown" className="font-semibold text-brand-accent hover:underline">
+            Yêu cầu gỡ / làm mờ ảnh (Nghị định 13)
+          </Link>
+        </div>
       </footer>
-    </main>
+    </div>
   );
 }

@@ -1,0 +1,24 @@
+[
+  {
+    "AllowedOrigins": [
+      "https://*.vercel.app",
+      "https://media4sport.com",
+      "https://*.media4sport.com",
+      "http://localhost:3000"
+    ],
+    "AllowedMethods": [
+      "GET",
+      "PUT",
+      "HEAD"
+    ],
+    "AllowedHeaders": [
+      "Content-Type",
+      "Content-Length",
+      "x-amz-*"
+    ],
+    "ExposeHeaders": [
+      "ETag"
+    ],
+    "MaxAgeSeconds": 3600
+  }
+]

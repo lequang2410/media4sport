@@ -15,9 +15,12 @@ export function getRedis(): Redis | null {
   const url = process.env.REDIS_URL;
   if (!url) return null;
   if (!global.__media4sportRedis) {
+    const isTls = url.startsWith("rediss://");
     global.__media4sportRedis = new Redis(url, {
-      maxRetriesPerRequest: 3,
-      enableReadyCheck: true,
+      maxRetriesPerRequest: 2,
+      connectTimeout: 5_000,
+      enableReadyCheck: !isTls, // Upstash Serverless TLS nhanh hơn khi bỏ readyCheck thừa
+      ...(isTls ? { tls: {} } : {}),
     });
   }
   return global.__media4sportRedis;
@@ -80,13 +83,20 @@ export async function getQueueStats(): Promise<{
   const redis = getRedis();
   if (!redis) return { pending: 0, dlq: 0, activeWorkers: 0 };
 
-  const [pending, dlq, workerKeys] = await Promise.all([
-    redis.llen(AI_QUEUE_KEY),
-    redis.llen(AI_DLQ_KEY),
-    redis.keys(`${WORKER_HEARTBEAT_PREFIX}*`),
-  ]);
+  try {
+    const [pending, dlq, workerKeys] = await Promise.all([
+      redis.llen(AI_QUEUE_KEY),
+      redis.llen(AI_DLQ_KEY),
+      redis.keys(`${WORKER_HEARTBEAT_PREFIX}*`),
+    ]);
 
-  return { pending, dlq, activeWorkers: workerKeys.length };
+    return { pending, dlq, activeWorkers: workerKeys.length };
+  } catch (err) {
+    logger.warn("Redis getQueueStats failed", {
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return { pending: 0, dlq: 0, activeWorkers: 0 };
+  }
 }
 
 /**
@@ -101,13 +111,20 @@ export async function checkRateLimit(params: {
   if (!redis) {
     return { allowed: true, remaining: params.limit };
   }
-  const fullKey = `m4s:rl:${params.key}`;
-  const current = await redis.incr(fullKey);
-  if (current === 1) {
-    await redis.expire(fullKey, params.windowSeconds);
+  try {
+    const fullKey = `m4s:rl:${params.key}`;
+    const current = await redis.incr(fullKey);
+    if (current === 1) {
+      await redis.expire(fullKey, params.windowSeconds);
+    }
+    return {
+      allowed: current <= params.limit,
+      remaining: Math.max(0, params.limit - current),
+    };
+  } catch (err) {
+    logger.warn("Redis checkRateLimit fallback allow", {
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return { allowed: true, remaining: params.limit };
   }
-  return {
-    allowed: current <= params.limit,
-    remaining: Math.max(0, params.limit - current),
-  };
 }

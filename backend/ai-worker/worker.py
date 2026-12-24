@@ -34,8 +34,8 @@ class HybridAiWorker:
         self.redis_client = redis.Redis.from_url(
             cfg.redis_url,
             decode_responses=True,
-            socket_timeout=15,
-            socket_connect_timeout=5,
+            socket_timeout=max(15, cfg.brpop_timeout_sec + 10),
+            socket_connect_timeout=8,
         )
         self.s3 = boto3.client(
             "s3",
@@ -58,8 +58,8 @@ class HybridAiWorker:
                         "status": "online",
                     }
                 )
-                # TTL 90s: nếu PC mất điện/rớt mạng > 90-120s, key tự hết hạn -> kích hoạt Cloud Fallback
-                self.redis_client.set(hb_key, payload, ex=90)
+                # TTL = 3× chu kỳ heartbeat (mặc định 180s) phù hợp cả Free Tier lẫn Production
+                self.redis_client.set(hb_key, payload, ex=max(90, self.cfg.heartbeat_interval_sec * 3))
             except Exception as exc:
                 logger.warning("Heartbeat failed: %s", exc)
             self._stop_event.wait(self.cfg.heartbeat_interval_sec)
@@ -92,12 +92,19 @@ class HybridAiWorker:
         try:
             image_bytes = self._download_original(r2_key)
             skip_bib_ocr = bool(job.get("skip_bib_ocr", False))
-            result = self.pipeline.process_image(image_bytes, skip_bib_ocr=skip_bib_ocr)
+            skip_face_embed = bool(job.get("skip_face_embed", False))
+            result = self.pipeline.process_image(
+                image_bytes,
+                skip_bib_ocr=skip_bib_ocr,
+                skip_face_embed=skip_face_embed,
+            )
             self._post_results(
                 {
                     "asset_id": asset_id,
                     "event_id": event_id,
                     "status": "done",
+                    "replace_bibs": not skip_bib_ocr,
+                    "replace_faces": not skip_face_embed,
                     "bib_detections": result["bib_detections"],
                     "face_embeddings": result["face_embeddings"],
                 }
@@ -137,7 +144,7 @@ class HybridAiWorker:
         try:
             while not self._stop_event.is_set():
                 try:
-                    item = self.redis_client.brpop(AI_QUEUE_KEY, timeout=5)
+                    item = self.redis_client.brpop(AI_QUEUE_KEY, timeout=self.cfg.brpop_timeout_sec)
                 except redis.exceptions.RedisError as exc:
                     logger.warning("Redis connection blip (%s); retrying in 2s...", exc)
                     time.sleep(2)

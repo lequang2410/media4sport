@@ -6,14 +6,30 @@ declare global {
   var __media4sportPgPool: Pool | undefined;
 }
 
+function shouldUseSsl(connectionString: string): boolean {
+  const lower = connectionString.toLowerCase();
+  if (lower.includes("sslmode=disable")) return false;
+  if (lower.includes("sslmode=require") || lower.includes("supabase.co") || lower.includes("supabase.com")) {
+    return true;
+  }
+  const isLocal =
+    lower.includes("@localhost") ||
+    lower.includes("@127.0.0.1") ||
+    lower.includes("@postgres:");
+  return !isLocal;
+}
+
 export function getDbPool(): Pool {
   if (!global.__media4sportPgPool) {
     const env = getServerEnv();
+    const useSsl = shouldUseSsl(env.DATABASE_URL);
     global.__media4sportPgPool = new Pool({
       connectionString: env.DATABASE_URL,
-      max: 10,
-      idleTimeoutMillis: 30_000,
-      connectionTimeoutMillis: 5_000,
+      // Serverless (Vercel Hobby) dùng pool nhỏ để tránh cạn kết nối Supabase Free Tier
+      max: process.env.VERCEL ? 5 : 10,
+      idleTimeoutMillis: 20_000,
+      connectionTimeoutMillis: 8_000,
+      ...(useSsl ? { ssl: { rejectUnauthorized: false } } : {}),
     });
   }
   return global.__media4sportPgPool;

@@ -8,6 +8,9 @@ const config: Config = {
   ],
   theme: {
     extend: {
+      fontFamily: {
+        sans: ['"Be Vietnam Pro"', "ui-sans-serif", "system-ui", "-apple-system", "sans-serif"],
+      },
       colors: {
         brand: {
           navy: "#1E3A5F",
