@@ -15,10 +15,16 @@ declare global {
 export function getR2Client(): S3Client {
   if (!global.__media4sportR2Client) {
     const env = getServerEnv();
+    const cleanEndpoint = env.R2_ENDPOINT.replace(/\/+$/, "");
+    // Cloudflare R2 wildcard SSL (*.r2.cloudflarestorage.com) bắt buộc dùng path-style
+    // để tránh lỗi TLS handshake (SSL alert 40) với subdomain 2 cấp <bucket>.<account>.r2.cloudflarestorage.com
+    const usePathStyle =
+      env.R2_FORCE_PATH_STYLE || cleanEndpoint.toLowerCase().includes("r2.cloudflarestorage.com");
+
     global.__media4sportR2Client = new S3Client({
       region: env.R2_REGION || "auto",
-      endpoint: env.R2_ENDPOINT.replace(/\/+$/, ""),
-      forcePathStyle: env.R2_FORCE_PATH_STYLE,
+      endpoint: cleanEndpoint,
+      forcePathStyle: usePathStyle,
       // Bắt buộc cho AWS SDK v3.729+ khi kết nối Cloudflare R2 để tránh lỗi checksum header
       requestChecksumCalculation: "WHEN_REQUIRED",
       responseChecksumValidation: "WHEN_REQUIRED",
